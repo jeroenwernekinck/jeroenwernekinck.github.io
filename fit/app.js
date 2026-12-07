@@ -668,12 +668,22 @@ const IC = { pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height
 let voiceOn = true; try { voiceOn = localStorage.getItem("bb-voice") !== "0"; } catch (e) {}
 let nlVoice = null; const pickVoice = () => { try { const vs = speechSynthesis.getVoices(); nlVoice = vs.find((v) => /nl[-_]NL/i.test(v.lang)) || vs.find((v) => /^nl/i.test(v.lang)) || null; } catch (e) {} };
 if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(t) { if (!voiceOn || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "nl-NL"; if (nlVoice) u.voice = nlVoice; u.rate = 1.03; speechSynthesis.speak(u); } catch (e) {} }
+// iOS Safari: speech only plays after a first utterance inside a tap, and cancel() directly before speak() can swallow the new line.
+let sayT = 0;
+function speakNow(t) { try { if (!nlVoice) pickVoice(); const u = new SpeechSynthesisUtterance(t); u.lang = "nl-NL"; if (nlVoice) u.voice = nlVoice; u.rate = 1.03; u.volume = 1; speechSynthesis.speak(u); } catch (e) {} }
+function say(t) {
+  if (!voiceOn || !("speechSynthesis" in window)) return;
+  try { clearTimeout(sayT); if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); sayT = setTimeout(() => speakNow(t), 120); } else speakNow(t); if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
+}
+function unlockAudio() { // call synchronously inside the tap that starts a workout
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
+  if (voiceOn && "speechSynthesis" in window) { try { speechSynthesis.cancel(); speakNow(" "); } catch (e) {} }
+}
 const VOL_ON = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a.6.6 0 0 0 1-.5V5.4a.6.6 0 0 0-1-.5L8 8.5H5a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const VOL_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a.6.6 0 0 0 1-.5V5.4a.6.6 0 0 0-1-.5L8 8.5H5a1 1 0 0 0-1 1z"/><path d="M17 9.5l5 5M22 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const mmss = (sec) => Math.floor(sec / 60) + ":" + String(Math.max(0, Math.round(sec % 60))).padStart(2, "0");
 function startSession(kind) {
-  if (!P()) return; R = { kind, steps: buildSteps(kind), i: 0, end: 0, paused: false, left: 0, done: false }; beep(660, 0.05);
+  if (!P()) return; unlockAudio(); R = { kind, steps: buildSteps(kind), i: 0, end: 0, paused: false, left: 0, done: false }; beep(660, 0.05);
   const work = R.steps.filter((s) => s.ex).length;
   const pl = $("#player"); pl.innerHTML = `<div class="pl">
     <div class="pl-top"><button class="pl-ic" id="pClose" aria-label="Stoppen">${IC.close}</button><div class="pl-count" id="pCount"></div><button class="pl-ic" id="pVoice" aria-label="Stem aan of uit">${voiceOn ? VOL_ON : VOL_OFF}</button></div>
@@ -713,7 +723,7 @@ function goStep(i) {
   if (i > 0) { beep(st.ex ? 880 : 520); if (navigator.vibrate) navigator.vibrate(st.ex ? [60] : [30, 40, 30]); }
   R.said = {};
   if (st.ex) say(`${st.round === 2 && n === R.work ? "Laatste oefening. " : ""}${EX[st.ex].n}${st.secs ? ", " + st.secs + " seconden" : ", " + (st.reps || "").split(": ").pop() + " herhalingen"}. ${EX[st.ex].cue[0]}.`);
-  else if (i === 0) say(`Maak je klaar. We beginnen met ${EX[st.next].n}.`);
+  else if (i === 0) setTimeout(() => say(`Maak je klaar. We beginnen met ${EX[st.next].n}.`), 250);
   else if (st.next) say(`Rust, ${st.secs} seconden. Hierna: ${EX[st.next].n}.`);
   tick();
 }
