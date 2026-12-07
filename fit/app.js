@@ -394,25 +394,88 @@ function drawHeat() {
 }
 
 /* ---------------- Menu ---------------- */
+const recipeCache = {}, searchCache = {};
+async function ahCall(body) { const { data, error } = await sb.functions.invoke("ah", { body }); if (error) throw error; if (data && data.error) throw new Error(data.error); return data; }
+function getRecipe(id) { if (!recipeCache[id]) recipeCache[id] = ahCall({ action: "recipe", id }).catch((e) => { delete recipeCache[id]; throw e; }); return recipeCache[id]; }
+const fmtQ = (q) => (q == null ? "" : Number(q).toLocaleString("nl-NL", { maximumFractionDigits: 2 }));
+const euro = (n) => (n == null ? "" : "€" + Number(n).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const CHEV = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
 function viewMenu() {
   const wd = WD[new Date().getDay()], m = S.menu || {}, list = m.shopping || [];
-  $("#root").innerHTML = header("Menu", "Gedeeld met het gezin") + `
+  const total = list.filter((x) => !x.done && x.price).reduce((a, b) => a + b.price, 0);
+  $("#root").innerHTML = header("Menu", "Recepten uit Allerhande") + `
   <main class="pad view">
-    <div class="card" style="padding:0">${m.days ? WEEK.map((k) => { const x = m.days[k] || {}; return `<div class="day${k === wd ? " now" : ""}"><b>${k}</b><div><div style="font-weight:600">${esc(x.meal || "–")}</div>${x.tip ? `<div class="small mute" style="margin-top:2px">${esc(x.tip)}</div>` : ""}</div></div>`; }).join("") : '<p class="pad mute" style="padding:16px">Nog geen weekmenu. Vraag de coach om er een te maken.</p>'}</div>
-    <button class="btn ghost block" style="margin-top:12px" data-ask="Stel een weekmenu voor">Nieuw voorstel via de coach</button>
-    <div class="section-title"><h2>Boodschappen</h2><span class="tiny mute num">${list.filter((x) => !x.done).length} open</span></div>
+    <div class="card" style="padding:0">${WEEK.map((k) => { const x = (m.days && m.days[k]) || {}; const meta = x.kcal ? `${fmt0(x.kcal)} kcal · ${fmt0(x.protein)} g eiwit p.p.` : x.recipeId ? "Allerhande-recept" : x.tip || "Tik om een recept te kiezen"; return `<button class="mday${k === wd ? " now" : ""}" data-day="${k}"><b>${k}</b>${x.image ? `<img class="thumb" src="${esc(x.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(x.meal || "Nog niets gekozen")}</span><span class="tiny mute">${esc(meta)}</span></span>${CHEV}</button>`; }).join("")}</div>
+    <button class="btn ghost block" style="margin-top:12px" data-ask="Stel een weekmenu voor">Nieuw weekmenu via de coach</button>
+    <div class="section-title"><h2>Boodschappen</h2><span class="tiny mute num">${list.filter((x) => !x.done).length} open${total ? " · ± " + euro(total) : ""}</span></div>
     <div class="card">
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
-      <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-i="${i}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
+      <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-i="${i}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${i}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
       <div class="grid2" style="margin-top:12px"><button class="btn lime" id="copyShop">Kopieer lijst</button><button class="btn ghost" id="clearDone">Afgevinkt weg</button></div>
+      <p class="tiny mute" style="margin-top:10px">Tik op "AH €" om de goedkoopste variant bij Albert Heijn te kiezen, met bonus.</p>
     </div>
-    <p class="small mute" style="margin-top:14px">Huisregel: wat niet in huis is, wordt niet gegeten. Snoep staat niet op de lijst; kies bewust één traktatie voor het weekend.</p>
   </main>`;
-  const saveMenu = (mm) => { S.menu = mm; save("shared/menu", mm); draw(); };
-  $("#shopList").onclick = (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const mm = structuredClone(S.menu); mm.shopping[+r.dataset.i].done = !mm.shopping[+r.dataset.i].done; if (navigator.vibrate) navigator.vibrate(8); saveMenu(mm); };
-  $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const mm = structuredClone(S.menu || { days: null, shopping: [] }); mm.shopping = (mm.shopping || []).concat([{ t: v, done: false }]); $("#shopIn").value = ""; $("#shopIn").blur(); saveMenu(mm); };
+  $("#root").querySelectorAll(".mday").forEach((b) => (b.onclick = () => dayMenuSheet(b.dataset.day)));
+  $("#shopList").onclick = (e) => { const pb = e.target.closest("[data-p]"); if (pb) { productSheet(+pb.dataset.p); return; } const r = e.target.closest("[data-i]"); if (!r) return; const mm = structuredClone(S.menu); mm.shopping[+r.dataset.i].done = !mm.shopping[+r.dataset.i].done; if (navigator.vibrate) navigator.vibrate(8); saveMenu(mm); };
+  $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = (mm.shopping || []).concat([{ t: v, done: false }]); $("#shopIn").value = ""; $("#shopIn").blur(); saveMenu(mm); };
   $("#clearDone").onclick = () => { if (!S.menu) return; const mm = structuredClone(S.menu); mm.shopping = (mm.shopping || []).filter((x) => !x.done); saveMenu(mm); toast("Opgeruimd"); };
   $("#copyShop").onclick = async () => { const txt = list.filter((x) => !x.done).map((x) => "- " + x.t).join("\n"); try { await navigator.clipboard.writeText(txt); toast("Lijst gekopieerd"); } catch (e) { toast("Kopiëren lukte niet"); } };
+}
+function saveMenu(mm) { S.menu = mm; save("shared/menu", mm); if (S.tab === "menu" && !$("#sheet").classList.contains("open")) draw(); else pending = true; }
+function dayMenuSheet(k) { const x = (S.menu && S.menu.days && S.menu.days[k]) || {}; if (x.recipeId) recipeSheet(k, x.recipeId); else recipeSearchSheet(k, x.meal || ""); }
+const DAYNAME = { ma: "maandag", di: "dinsdag", wo: "woensdag", do: "donderdag", vr: "vrijdag", za: "zaterdag", zo: "zondag" };
+async function recipeSheet(k, id) {
+  openSheet(`<div class="skeleton" style="height:200px"></div><div class="skeleton" style="height:22px;margin-top:14px;width:70%"></div><div class="skeleton" style="height:140px;margin-top:14px"></div>`);
+  let r; try { r = await getRecipe(id); } catch (e) { $("#sheetBody").innerHTML = `<h2>Recept laden lukte niet</h2><p class="mute small">Albert Heijn reageert even niet. Probeer het zo opnieuw.</p>`; return; }
+  const x = (S.menu.days && S.menu.days[k]) || {};
+  $("#sheetBody").innerHTML = `${r.image ? `<img class="rhero" src="${esc(r.image)}" alt="">` : ""}
+    <div class="tiny mute" style="margin-top:12px;text-transform:capitalize">${esc(DAYNAME[k] || "")}</div><h2 style="margin-top:2px">${esc(r.title)}</h2>
+    <div class="row tiny" style="margin:8px 0 4px;gap:8px">${r.cookTime ? `<span class="badge">${esc(r.cookTime)} min</span>` : ""}${x.kcal ? `<span class="badge">${fmt0(x.kcal)} kcal p.p.</span>` : ""}${x.protein ? `<span class="badge">${fmt0(x.protein)} g eiwit p.p.</span>` : ""}</div>
+    ${r.description ? `<p class="mute small" style="margin-top:6px">${esc(r.description)}</p>` : ""}
+    <div class="section-title" style="margin-top:16px"><h3>Ingrediënten</h3></div>
+    <ul class="list ing">${r.ingredients.map((i) => `<li><span>${esc(i.name || "")}</span><span class="num mute">${esc(fmtQ(i.quantity))} ${esc(i.unit || "")}</span></li>`).join("")}</ul>
+    <div class="section-title"><h3>Bereiding</h3></div>
+    <ol class="steps rsteps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+    ${r.tips.length ? `<div class="card flat small" style="margin-top:10px"><b>Tip</b> ${r.tips.map(esc).join("<br>")}</div>` : ""}
+    <div class="stack" style="margin-top:16px;gap:10px"><button class="btn block" id="toList">Ingrediënten op boodschappenlijst</button><button class="btn ghost block" id="other">Ander recept kiezen</button></div>
+    <p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>`;
+  $("#toList").onclick = () => {
+    const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = mm.shopping || [];
+    const have = new Set(mm.shopping.map((s) => s.t.toLowerCase())); let n = 0;
+    r.ingredients.forEach((i) => { if (!i.name || /kraanwater|^water$/i.test(i.name)) return; const t = `${i.name} (${fmtQ(i.quantity)} ${i.unit || ""})`.replace(/\s+\)/, ")"); if (!have.has(t.toLowerCase())) { mm.shopping.push({ t, q: i.name, done: false }); n++; } });
+    saveMenu(mm); toast(n ? `${n} ingrediënten toegevoegd` : "Staat al op de lijst");
+  };
+  $("#other").onclick = () => recipeSearchSheet(k, x.meal || r.title);
+}
+function recipeSearchSheet(k, q) {
+  openSheet(`<h2>Recept voor ${esc(DAYNAME[k] || "")}</h2><p class="small mute">Zoek in Allerhande, met voedingswaarde per persoon.</p>
+  <form class="row" id="rsF" style="margin-top:10px"><input class="grow" id="rsQ" value="${esc(q)}" placeholder="bijv. kipcurry, wraps, ovenschotel"><button class="btn sm">Zoek</button></form>
+  <div class="chips" style="margin-top:8px">${["kip eiwitrijk", "snel 20 minuten", "ovenschotel kinderen", "pasta mager", "vis airfryer"].map((c) => `<button type="button" data-q="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+  <div id="rsR" class="stack" style="gap:10px;margin-top:6px"></div>`, (el) => {
+    const run = async (qq) => {
+      const box = $("#rsR", el); if (!qq) { box.innerHTML = ""; return; } box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
+      try { const d = searchCache[qq] || (searchCache[qq] = await ahCall({ action: "recipes", q: qq, size: 12 }));
+        box.innerHTML = d.recipes.map((r, i) => `<button class="rres" data-n="${i}">${r.image ? `<img class="thumb" src="${esc(r.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(r.title)}</span><span class="tiny mute">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit` : "Allerhande"}</span></span>${CHEV}</button>`).join("") || '<p class="mute small">Niets gevonden. Probeer een ander woord.</p>';
+        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const r = d.recipes[+b.dataset.n]; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.days = mm.days || {};
+          mm.days[k] = { meal: r.title, recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein, tip: "" }; saveMenu(mm); toast("Recept gekozen"); recipeSheet(k, r.id); };
+      } catch (e) { box.innerHTML = '<p class="err">Zoeken lukte niet. Probeer het zo opnieuw.</p>'; }
+    };
+    $("#rsF", el).onsubmit = (e) => { e.preventDefault(); $("#rsQ", el).blur(); run($("#rsQ", el).value.trim()); };
+    el.querySelector(".chips").onclick = (e) => { const c = e.target.dataset.q; if (c) { $("#rsQ", el).value = c; run(c); } };
+    run(q);
+  });
+}
+function productSheet(i) {
+  const it = S.menu.shopping[i]; const q = (it.q || it.t).replace(/\(.*?\)/g, "").replace(/€.*$/, "").replace(/\b\d+([.,]\d+)?\s*(kg|g|gram|l|liter|ml|stuks?|x)\b/gi, "").replace(/\s+/g, " ").trim();
+  openSheet(`<h2>Goedkoopst bij AH</h2><p class="small mute">Gesorteerd op prijs per kilo of liter. Bonus staat erbij.</p>
+  <form class="row" id="psF" style="margin-top:10px"><input class="grow" id="psQ" value="${esc(q)}"><button class="btn sm">Zoek</button></form><div id="psR" class="stack" style="gap:8px;margin-top:10px"></div>`, (el) => {
+    const run = async (qq) => { const box = $("#psR", el); box.innerHTML = '<div class="skeleton" style="height:64px"></div><div class="skeleton" style="height:64px"></div>';
+      try { const d = await ahCall({ action: "products", q: qq, size: 20, sort: "price" });
+        box.innerHTML = d.products.slice(0, 12).map((p, n) => `<button class="prow" data-n="${n}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : "<span></span>"}<span class="mtxt"><span class="mt">${esc(p.title)}</span><span class="tiny mute">${esc(p.size || "")}${p.perUnit ? " · " + euro(p.perUnit) + "/" + esc(p.perUnitLabel) : ""}</span>${p.bonus ? `<span class="bonus">${esc(p.bonusText || "Bonus")}</span>` : ""}</span><span class="pprice num">${p.was ? `<s class="tiny mute">${euro(p.was)}</s>` : ""}${euro(p.now)}</span></button>`).join("") || '<p class="mute small">Niets gevonden.</p>';
+        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const p = d.products[+b.dataset.n]; const mm = structuredClone(S.menu); mm.shopping[i] = { t: `${p.title} ${p.size || ""}`.trim(), q: qq, productId: p.id, price: p.now, bonus: p.bonus, done: false }; saveMenu(mm); closeSheet(); toast("Product gekozen"); };
+      } catch (e) { box.innerHTML = '<p class="err">AH reageert even niet. Probeer het zo opnieuw.</p>'; } };
+    $("#psF", el).onsubmit = (e) => { e.preventDefault(); $("#psQ", el).blur(); run($("#psQ", el).value.trim()); }; run(q);
+  });
 }
 
 /* ---------------- Training ---------------- */
@@ -553,19 +616,26 @@ function context() {
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
 De app heeft een Training-scherm: core 12 min, plank 2x per dag (30 sec, +10/week tot 90), opdrukschool (Jeroens ellebogen gaan te ver opzij; doel ±45°).
+Maaltijden: baseer het weekmenu altijd op echte Allerhande-recepten via search_recipes (zoek per dag) en geef bij set_week_menu het recipeId mee; verzin geen recepten. Check prijzen met find_products als budget ertoe doet.
 Werk samen: doe eerst een concreet voorstel, vraag of het zo goed is, en pas pas aan met een tool als de gebruiker instemt. Zeg daarna precies wat je veranderd hebt.
 Gegevens van de gebruiker die nu chat (JSON):
 ${context()}`;
 const TOOLS = [
   { name: "update_targets", description: "Pas de doelen van de huidige gebruiker aan. Alleen meegegeven velden worden gewijzigd.", input_schema: { type: "object", properties: { kcal: { type: "number" }, protein: { type: "number" }, steps: { type: "number" }, goalWeight: { type: "number" }, goalDate: { type: "string", description: "YYYY-MM-DD" }, notes: { type: "string", description: "Afspraken met jezelf, vervangt de huidige tekst" } } } },
   { name: "set_week_plan", description: "Zet het trainingsschema van de huidige gebruiker. Per weekdag (ma,di,wo,do,vr,za,zo) een korte tekst. Ontbrekende dagen blijven gelijk.", input_schema: { type: "object", properties: Object.fromEntries(WEEK.map((k) => [k, { type: "string" }])) } },
-  { name: "set_week_menu", description: "Vervang het gedeelde weekmenu en de boodschappenlijst. days: per weekdag {meal, tip}. shopping: lijst met boodschappen.", input_schema: { type: "object", properties: { days: { type: "object", properties: Object.fromEntries(WEEK.map((k) => [k, { type: "object", properties: { meal: { type: "string" }, tip: { type: "string" } } }])) }, shopping: { type: "array", items: { type: "string" } } }, required: ["days"] } },
+  { name: "search_recipes", description: "Zoek echte recepten in Allerhande (Albert Heijn). Geeft id, titel, kcal en eiwit per persoon. Gebruik dit voordat je een weekmenu voorstelt; verzin geen recepten.", input_schema: { type: "object", properties: { query: { type: "string", description: "Zoekwoorden, bijv. 'kipcurry snel' of 'ovenschotel kinderen'" } }, required: ["query"] } },
+  { name: "find_products", description: "Zoek de goedkoopste producten bij Albert Heijn, met prijs, prijs per kilo en bonus.", input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+  { name: "set_week_menu", description: "Vervang het gedeelde weekmenu. days: per weekdag {recipeId (uit search_recipes), meal (titel), tip}. shopping: optionele boodschappenlijst (strings). Gebruik altijd recipeId van een echt Allerhande-recept als dat er is.", input_schema: { type: "object", properties: { days: { type: "object", properties: Object.fromEntries(WEEK.map((k) => [k, { type: "object", properties: { recipeId: { type: "number" }, meal: { type: "string" }, tip: { type: "string" } } }])) }, shopping: { type: "array", items: { type: "string" } } }, required: ["days"] } },
 ];
-function runTool(name, i) {
+const toolRecipes = {};
+async function runTool(name, i) {
   const p = structuredClone(P());
   if (name === "update_targets") { for (const k of ["kcal", "protein", "steps", "goalWeight"]) if (i[k] != null && isFinite(+i[k])) p[k] = +i[k]; if (i.goalDate && /^\d{4}-\d{2}-\d{2}$/.test(String(i.goalDate))) p.goalDate = String(i.goalDate); if (typeof i.notes === "string") p.notes = i.notes; if (p.kcal < (p.sex === "m" ? 1600 : 1300)) return { error: "Te weinig kcal, niet toegestaan" }; S.profiles[S.slot] = p; save("p/" + S.slot, p); return { ok: true, label: "Doelen aangepast" }; }
   if (name === "set_week_plan") { p.plan = Object.assign({}, p.plan); for (const k of WEEK) if (typeof i[k] === "string") p.plan[k] = i[k].slice(0, 140); S.profiles[S.slot] = p; save("p/" + S.slot, p); return { ok: true, label: "Weekschema aangepast" }; }
-  if (name === "set_week_menu") { const days = {}; for (const k of WEEK) { const x = i.days && i.days[k]; if (x) days[k] = { meal: String(x.meal || "").slice(0, 160), tip: String(x.tip || "").slice(0, 200) }; } const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ t: String(t).slice(0, 80), done: false })) : (S.menu && S.menu.shopping) || []; S.menu = { days, shopping, updated: today() }; save("shared/menu", S.menu); return { ok: true, label: "Weekmenu en boodschappen aangepast" }; }
+  if (name === "search_recipes") { try { const d = await ahCall({ action: "recipes", q: String(i.query || ""), size: 8 }); d.recipes.forEach((r) => (toolRecipes[r.id] = r)); return { recipes: d.recipes.map((r) => ({ id: r.id, title: r.title, kcal: r.nutrition && r.nutrition.kcal, eiwit: r.nutrition && r.nutrition.protein })) }; } catch (e) { return { error: "Allerhande niet bereikbaar" }; } }
+  if (name === "find_products") { try { const d = await ahCall({ action: "products", q: String(i.query || ""), size: 15, sort: "price" }); return { products: d.products.slice(0, 5).map((x) => ({ titel: x.title, inhoud: x.size, prijs: x.now, perKg: x.perUnit, bonus: x.bonusText })) }; } catch (e) { return { error: "AH niet bereikbaar" }; } }
+  if (name === "set_week_menu") { const days = {}; for (const k of WEEK) { const x = i.days && i.days[k]; if (!x) continue; const rid = Number(x.recipeId); const r = toolRecipes[rid]; days[k] = { meal: String((r && r.title) || x.meal || "").slice(0, 160), tip: String(x.tip || "").slice(0, 200) }; if (r) Object.assign(days[k], { recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein }); else if (Number.isInteger(rid) && rid > 0) days[k].recipeId = rid; }
+    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ t: String(t).slice(0, 80), done: false })) : (S.menu && S.menu.shopping) || []; S.menu = { days, shopping, updated: today() }; save("shared/menu", S.menu); return { ok: true, label: "Weekmenu aangepast" }; }
   return { error: "onbekende tool" };
 }
 async function ask(q) {
@@ -574,7 +644,7 @@ async function ask(q) {
   $("#chatMsg").textContent = "";
   const msgs = S.chat.filter((t) => t.role === "user" || t.role === "assistant").slice(-14).map((t) => ({ role: t.role, content: t.content }));
   try {
-    for (let n = 0; n < 5; n++) {
+    for (let n = 0; n < 10; n++) {
       const { data, error } = await sb.functions.invoke("coach", { body: { system: SYSTEM(), messages: msgs, tools: TOOLS } });
       if (error) { let code = ""; try { code = (await error.context.json()).error; } catch (e) {} throw new Error(code || "fail"); }
       const blocks = data.content || [];
@@ -582,7 +652,7 @@ async function ask(q) {
       const uses = blocks.filter((b) => b.type === "tool_use");
       if (data.stop_reason === "tool_use" && uses.length) {
         msgs.push({ role: "assistant", content: blocks });
-        const results = uses.map((u) => { const r = runTool(u.name, u.input || {}); if (r.label) S.chat.push({ role: "tool", content: "✓ " + r.label }); return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(r) }; });
+        const results = []; for (const u of uses) { const r = await runTool(u.name, u.input || {}); if (r.label) S.chat.push({ role: "tool", content: "✓ " + r.label }); results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(r) }); }
         msgs.push({ role: "user", content: results }); renderChat('<div class="bubble ai"><span class="typing"><i></i><i></i><i></i></span></div>'); continue;
       }
       S.chat.push({ role: "assistant", content: text || "…" }); break;
