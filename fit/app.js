@@ -456,7 +456,9 @@ function recipeSearchSheet(k, q) {
   <div id="rsR" class="stack" style="gap:10px;margin-top:6px"></div>`, (el) => {
     const run = async (qq) => {
       const box = $("#rsR", el); if (!qq) { box.innerHTML = ""; return; } box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
-      try { const d = searchCache[qq] || (searchCache[qq] = await ahCall({ action: "recipes", q: qq, size: 12 }));
+      try { const clean = qq.replace(/\(.*?\)/g, " ").split(/[:,]/)[0].replace(/['"’]/g, "").replace(/\s+/g, " ").trim(); const words = clean.split(" ").filter((w) => w.length > 2 && !/^(met|van|uit|en|de|het|een)$/i.test(w));
+        const tries = [clean, words.slice(0, 3).join(" "), words.slice(0, 2).join(" "), words[0] || clean].filter((v, i, a) => v && a.indexOf(v) === i);
+        let d = null; for (const t of tries) { d = searchCache[t] || (searchCache[t] = await ahCall({ action: "recipes", q: t, size: 12 })); if (d.recipes.length) break; }
         box.innerHTML = d.recipes.map((r, i) => `<button class="rres" data-n="${i}">${r.image ? `<img class="thumb" src="${esc(r.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(r.title)}</span><span class="tiny mute">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit` : "Allerhande"}</span></span>${CHEV}</button>`).join("") || '<p class="mute small">Niets gevonden. Probeer een ander woord.</p>';
         box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const r = d.recipes[+b.dataset.n]; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.days = mm.days || {};
           mm.days[k] = { meal: r.title, recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein, tip: "" }; saveMenu(mm); toast("Recept gekozen"); recipeSheet(k, r.id); };
