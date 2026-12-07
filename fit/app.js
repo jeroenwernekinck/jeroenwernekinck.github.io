@@ -31,7 +31,8 @@ function openSheet(html, onMount) {
   $("#sheetBody").innerHTML = html; $("#scrim").classList.add("open"); $("#sheet").classList.add("open");
   document.body.style.overflow = "hidden"; if (onMount) onMount($("#sheetBody"));
 }
-function closeSheet() { $("#scrim").classList.remove("open"); $("#sheet").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => { if (!$("#sheet").classList.contains("open")) $("#sheetBody").innerHTML = ""; }, 450); flushRender(); }
+let sheetCleanup = null;
+function closeSheet() { if (sheetCleanup) { try { sheetCleanup(); } catch (e) {} sheetCleanup = null; } $("#scrim").classList.remove("open"); $("#sheet").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => { if (!$("#sheet").classList.contains("open")) $("#sheetBody").innerHTML = ""; }, 450); flushRender(); }
 $("#scrim").onclick = closeSheet;
 { // swipe down to close
   let y0 = null; const sh = $("#sheet");
@@ -480,49 +481,90 @@ function productSheet(i) {
 
 /* ---------------- Training ---------------- */
 const EX = {
-  deadbug: { n: "Dead bug", q: "dead bug oefening uitleg", cue: ["Onderrug plat tegen de grond", "Arm en tegenovergesteld been langzaam uitstrekken", "Uitademen terwijl je strekt, dan wisselen"],
+  deadbug: { toesUp: true, n: "Dead bug", q: "dead bug oefening uitleg", cue: ["Onderrug plat tegen de grond", "Arm en tegenovergesteld been langzaam uitstrekken", "Uitademen terwijl je strekt, dan wisselen"],
     A: { h: [22, 86], s: [38, 90], p: [98, 92], kn: [102, 62], an: [134, 62], kf: [104, 63], af: [136, 64], en: [42, 68], wn: [44, 46], ef: [46, 69], wf: [48, 47] },
     B: { h: [22, 86], s: [38, 90], p: [98, 92], kn: [134, 88], an: [172, 88], kf: [104, 63], af: [136, 64], en: [18, 82], wn: [0, 86], ef: [46, 69], wf: [48, 47] } },
   plank: { n: "Plank", q: "plank oefening goede houding", cue: ["Ellebogen onder je schouders", "Billen en buik aanspannen, lichaam in één lijn", "Rustig doorademen"],
     A: { h: [28, 64], s: [44, 72], p: [110, 78], kn: [142, 86], an: [176, 96], kf: [144, 85], af: [178, 95], en: [44, 96], wn: [68, 96], ef: [48, 95], wf: [72, 95] },
     B: { h: [28, 63], s: [44, 71], p: [110, 76], kn: [142, 85], an: [176, 96], kf: [144, 84], af: [178, 95], en: [44, 96], wn: [68, 96], ef: [48, 95], wf: [72, 95] } },
-  revcrunch: { n: "Reverse crunch", q: "reverse crunch uitleg", cue: ["Handen naast je lichaam op de grond", "Knieën naar je borst, billen net los van de grond", "Langzaam terug, niet zwaaien"],
+  revcrunch: { toesUp: true, n: "Reverse crunch", q: "reverse crunch uitleg", cue: ["Handen naast je lichaam op de grond", "Knieën naar je borst, billen net los van de grond", "Langzaam terug, niet zwaaien"],
     A: { h: [22, 86], s: [38, 90], p: [98, 92], kn: [112, 62], an: [140, 70], kf: [114, 63], af: [142, 71], en: [64, 96], wn: [88, 97], ef: [66, 95], wf: [90, 96] },
     B: { h: [22, 86], s: [38, 90], p: [94, 82], kn: [82, 48], an: [108, 34], kf: [84, 49], af: [110, 35], en: [64, 96], wn: [88, 97], ef: [66, 95], wf: [90, 96] } },
-  side: { n: "Zijplank", q: "zijplank side plank uitleg", cue: ["Elleboog onder je schouder", "Heupen hoog, lichaam in één lijn", "Halverwege van kant wisselen"],
+  side: { stack: true, n: "Zijplank", q: "zijplank side plank uitleg", cue: ["Elleboog onder je schouder", "Heupen hoog, lichaam in één lijn", "Halverwege van kant wisselen"],
     A: { h: [40, 44], s: [54, 54], p: [112, 74], kn: [144, 86], an: [176, 96], kf: [146, 84], af: [178, 93], en: [54, 96], wn: [76, 96], ef: [60, 34], wf: [66, 14] },
     B: { h: [40, 46], s: [54, 56], p: [112, 78], kn: [144, 88], an: [176, 96], kf: [146, 86], af: [178, 93], en: [54, 96], wn: [76, 96], ef: [60, 36], wf: [66, 16] } },
   climber: { n: "Mountain climber, rustig", q: "mountain climbers slow uitleg", cue: ["Handen onder je schouders", "Knie rustig naar je borst, heupen laag", "Gecontroleerd wisselen, geen haast"],
     A: { h: [30, 48], s: [46, 58], p: [112, 66], kn: [82, 80], an: [98, 98], kf: [144, 80], af: [176, 96], en: [46, 78], wn: [46, 98], ef: [50, 78], wf: [50, 98] },
     B: { h: [30, 48], s: [46, 58], p: [112, 66], kn: [144, 80], an: [176, 96], kf: [84, 80], af: [100, 98], en: [46, 78], wn: [46, 98], ef: [50, 78], wf: [50, 98] } },
-  hollow: { n: "Hollow hold, knieën gebogen", q: "hollow body hold beginner", cue: ["Onderrug tegen de grond drukken", "Schouders en voeten net los van de grond", "Vanaf week 5: benen verder strekken"],
+  hollow: { toesUp: true, n: "Hollow hold, knieën gebogen", q: "hollow body hold beginner", cue: ["Onderrug tegen de grond drukken", "Schouders en voeten net los van de grond", "Vanaf week 5: benen verder strekken"],
     A: { h: [26, 74], s: [40, 82], p: [100, 94], kn: [114, 66], an: [140, 74], kf: [116, 67], af: [142, 75], en: [64, 74], wn: [86, 68], ef: [66, 75], wf: [88, 69] },
     B: { h: [26, 72], s: [40, 80], p: [100, 94], kn: [114, 64], an: [140, 72], kf: [116, 65], af: [142, 73], en: [64, 72], wn: [86, 66], ef: [66, 73], wf: [88, 67] } },
-  pushup: { n: "Opdrukken", q: "push up elbows 45 degrees technique", cue: ["Handen net buiten schouderbreedte", "Ellebogen schuin naar achteren, ongeveer 45°", "Lichaam als een plank, borst bijna tegen de rand"], x: '<rect x="14" y="68" width="44" height="31" rx="5" class="obj"/>',
+  pushup: { focus: "chest", prop: "bench", n: "Opdrukken", q: "push up elbows 45 degrees technique", cue: ["Handen net buiten schouderbreedte", "Ellebogen schuin naar achteren, ongeveer 45°", "Lichaam als een plank, borst bijna tegen de rand"], x: '<rect x="12" y="66" width="48" height="32" rx="7" class="b-obj"/><rect x="12" y="66" width="48" height="6" rx="3" class="b-objtop"/>',
     A: { h: [34, 34], s: [50, 44], p: [112, 68], kn: [144, 84], an: [176, 98], kf: [146, 83], af: [178, 97], en: [46, 56], wn: [42, 68], ef: [50, 56], wf: [46, 68] },
     B: { h: [40, 50], s: [56, 58], p: [114, 76], kn: [146, 88], an: [176, 98], kf: [148, 87], af: [178, 97], en: [74, 58], wn: [42, 68], ef: [78, 58], wf: [46, 68] } },
 };
 const lerp = (A, B, t) => { const o = {}; for (const k in A) o[k] = [A[k][0] + (B[k][0] - A[k][0]) * t, A[k][1] + (B[k][1] - A[k][1]) * t]; return o; };
-const pth = (...pts) => "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L");
-function poseParts(P) {
-  const sh = [P.p[0] + (P.kn[0] - P.p[0]) * 0.38, P.p[1] + (P.kn[1] - P.p[1]) * 0.38];
-  return { lf: pth(P.p, P.kf, P.af), af: pth(P.s, P.ef, P.wf), tor: pth(P.s, P.p), sh: pth(P.p, sh), ln: pth(P.p, P.kn, P.an), an: pth(P.s, P.en, P.wn) };
+// Filled, tapered body segments (capsules) for a clean illustrated athlete.
+const f1 = (v) => v.toFixed(1);
+function circ(c, r) { return `M${f1(c[0] - r)} ${f1(c[1])}a${r} ${r} 0 1 1 ${f1(2 * r)} 0a${r} ${r} 0 1 1 ${f1(-2 * r)} 0Z`; }
+function cap(a, b, ra, rb) { // quad + two end circles, all wound clockwise so overlaps never punch holes
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+  let q = [[a[0] + nx * ra, a[1] + ny * ra], [b[0] + nx * rb, b[1] + ny * rb], [b[0] - nx * rb, b[1] - ny * rb], [a[0] - nx * ra, a[1] - ny * ra]];
+  let area = 0; for (let i = 0; i < 4; i++) { const u = q[i], v = q[(i + 1) % 4]; area += u[0] * v[1] - v[0] * u[1]; }
+  if (area < 0) q = q.reverse();
+  return "M" + q.map((v) => f1(v[0]) + " " + f1(v[1])).join("L") + "Z" + circ(a, ra) + circ(b, rb);
 }
-function applyPose(svg, P) {
-  const q = poseParts(P); for (const k in q) { const el = svg.querySelector(".f-" + k); if (el) el.setAttribute("d", q[k]); }
-  const h = svg.querySelector(".f-h"); h.setAttribute("cx", P.h[0].toFixed(1)); h.setAttribute("cy", P.h[1].toFixed(1));
-  const ft = svg.querySelector(".f-ft"); ft.setAttribute("cx", P.an[0].toFixed(1)); ft.setAttribute("cy", P.an[1].toFixed(1));
+const mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+function footPath(an, kn, up) { // small shoe pointing away from the shin
+  const dx = an[0] - kn[0], dy = an[1] - kn[1], L = Math.hypot(dx, dy) || 1; let fx = -dy / L, fy = dx / L; if (up ? fy > 0 : fy < 0) { fx = -fx; fy = -fy; }
+  return cap(an, [an[0] + fx * 7, an[1] + fy * 7], 4.2, 3.4);
 }
+function bodyLayers(P, e) {
+  const far = cap(P.p, P.kf, 8.6, 6.2) + cap(P.kf, P.af, 6, 3.9) + cap(P.s, P.ef, 5.2, 4) + cap(P.ef, P.wf, 3.9, 3);
+  const near = cap(P.p, P.kn, 9, 6.4) + cap(P.kn, P.an, 6.2, 4) + cap(P.s, P.en, 5.4, 4.1) + cap(P.en, P.wn, 4, 3.1);
+  const neck = mid(P.s, P.h, 0.55);
+  const torso = cap(P.s, mid(P.s, P.p, 0.92), 11.2, 9.6) + cap(P.s, neck, 4.4, 4.2);
+  const shorts = cap(mid(P.p, P.s, 0.12), mid(P.p, P.kn, 0.45), 10.2, 7.6) + cap(P.p, mid(P.p, P.kf, 0.42), 9.4, 7.2);
+  const shoes = footPath(P.an, P.kn, e.toesUp) + footPath(P.af, P.kf, e.toesUp);
+  const core = mid(P.s, P.p, e.focus === "chest" ? 0.2 : 0.62);
+  return { far, near, torso, shorts, shoes, head: P.h, core };
+}
+function applyPose(svg, P, e) {
+  const L = bodyLayers(P, e);
+  for (const k of ["far", "near", "torso", "shorts", "shoes"]) { const el = svg.querySelector(".b-" + k); if (el) el.setAttribute("d", L[k]); }
+  const h = svg.querySelector(".b-head"); h.setAttribute("cx", f1(L.head[0])); h.setAttribute("cy", f1(L.head[1]));
+  const g = svg.querySelector(".b-glow"); g.setAttribute("cx", f1(L.core[0])); g.setAttribute("cy", f1(L.core[1]));
+  const xs = [P.h, P.s, P.p, P.an, P.af, P.wn, P.wf].map((q) => q[0]); const sh = svg.querySelector(".b-shadow"); sh.setAttribute("cx", f1((Math.min(...xs) + Math.max(...xs)) / 2)); sh.setAttribute("rx", f1((Math.max(...xs) - Math.min(...xs)) / 2 + 6));
+}
+let figN = 0;
 function figSvg(k) {
-  const e = EX[k], q = poseParts(e.A);
-  return `<svg viewBox="0 0 200 110" class="fig2" data-ex="${k}" role="img" aria-label="${esc(e.n)}"><ellipse cx="100" cy="101" rx="92" ry="4" class="f-mat"/>${e.x || ""}<path class="f-lf far" d="${q.lf}"/><path class="f-af far arm" d="${q.af}"/><path class="f-tor" d="${q.tor}"/><path class="f-sh" d="${q.sh}"/><circle class="f-h" r="9.5" cx="${e.A.h[0]}" cy="${e.A.h[1]}"/><path class="f-ln near" d="${q.ln}"/><circle class="f-ft" r="5" cx="${e.A.an[0]}" cy="${e.A.an[1]}"/><path class="f-an near arm" d="${q.an}"/></svg>`;
+  const e = EX[k], id = "g" + ++figN, L = bodyLayers(e.A, e);
+  const xs = [e.A.h, e.A.s, e.A.p, e.A.an, e.A.af, e.A.wn, e.A.wf].map((q) => q[0]);
+  return `<svg viewBox="-6 6 212 104" class="fig3" data-ex="${k}" role="img" aria-label="${esc(e.n)}">
+  <defs>
+    <linearGradient id="${id}t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7457"/><stop offset="1" stop-color="#e63c1d"/></linearGradient>
+    <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--skin1)"/><stop offset="1" style="stop-color:var(--skin2)"/></linearGradient>
+    <linearGradient id="${id}p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6359"/><stop offset="1" stop-color="#0d3934"/></linearGradient>
+    <radialGradient id="${id}g"><stop offset="0" stop-color="#ff4d2e" stop-opacity=".55"/><stop offset="1" stop-color="#ff4d2e" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="-2" y="97" width="204" height="7" rx="3.5" class="b-mat"/>
+  ${e.x || ""}
+  <ellipse class="b-shadow" cx="${f1((Math.min(...xs) + Math.max(...xs)) / 2)}" cy="99" rx="${f1((Math.max(...xs) - Math.min(...xs)) / 2 + 6)}" ry="3.2"/>
+  <path class="b-far" d="${L.far}"/>
+  <circle class="b-glow" r="26" cx="${f1(L.core[0])}" cy="${f1(L.core[1])}" fill="url(#${id}g)"/>
+  <path class="b-torso" d="${L.torso}" fill="url(#${id}t)"/>
+  <path class="b-shorts" d="${L.shorts}" fill="url(#${id}p)"/>
+  <circle class="b-head" r="8.6" cx="${f1(L.head[0])}" cy="${f1(L.head[1])}" fill="url(#${id}s)"/>
+  <path class="b-near" d="${L.near}" fill="url(#${id}s)"/>
+  <path class="b-shoes" d="${L.shoes}"/>
+</svg>`;
 }
 { // smooth pose animation for every visible figure
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const loop = (now) => {
     if (!still.matches) {
-      const ph = (now % 2800) / 2800; const seg = ph < 0.35 ? ph / 0.35 : ph < 0.5 ? 1 : ph < 0.85 ? 1 - (ph - 0.5) / 0.35 : 0; const t = seg * seg * (3 - 2 * seg);
-      document.querySelectorAll("svg.fig2[data-ex]").forEach((svg) => { const e = EX[svg.dataset.ex]; if (e && e.B) applyPose(svg, lerp(e.A, e.B, t)); });
+      const ph = (now % 3000) / 3000; const seg = ph < 0.38 ? ph / 0.38 : ph < 0.5 ? 1 : ph < 0.88 ? 1 - (ph - 0.5) / 0.38 : 0; const t = seg * seg * (3 - 2 * seg);
+      document.querySelectorAll("svg.fig3[data-ex]").forEach((svg) => { const e = EX[svg.dataset.ex]; if (e && e.B) applyPose(svg, lerp(e.A, e.B, t), e); });
     }
     requestAnimationFrame(loop);
   };
@@ -532,22 +574,70 @@ const coreTiming = () => { const w = WK(), work = w <= 2 ? 35 : w <= 4 ? 40 : 45
 const PUSH = [{ w: 2, l: "Week 1-2", t: "Schuin tegen het aanrecht of de bank", r: "3 × 8-10" }, { w: 4, l: "Week 3-4", t: "Lager: op een stoel of traptrede", r: "3 × 8" }, { w: 6, l: "Week 5-6", t: "Op de grond, alleen langzaam zakken (3 tellen)", r: "3 × 5" }, { w: 999, l: "Week 7+", t: "Op de grond, volledige herhalingen", r: "3 × zoveel als netjes gaat" }];
 const pushPhase = () => PUSH.find((p) => WK() <= p.w);
 const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+/* ---------- 3D figures (lazy) + muscle map ---------- */
+let F3 = null; const f3 = () => F3 || (F3 = import("./fig3d.js"));
+const figImg = (k, w, h, cls = "") => `<img class="snap ${cls}" data-fig="${k}" data-w="${w}" data-h="${h}" alt="${esc(EX[k].n)}">`;
+function hydrateFigs(root) {
+  const imgs = [...(root || document).querySelectorAll("img[data-fig]:not([src])")]; if (!imgs.length) return;
+  f3().then((m) => { let i = 0; const step = () => { const img = imgs[i++]; if (!img) return; try { img.src = m.snapshot(EX, img.dataset.fig, +img.dataset.w, +img.dataset.h, true); } catch (e) { img.outerHTML = figSvg(img.dataset.fig); } setTimeout(step, 16); }; step(); })
+    .catch(() => imgs.forEach((img) => (img.outerHTML = figSvg(img.dataset.fig))));
+}
+let live = null; // one live WebGL view at a time
+function mountLive(el, k) { if (live) { live.stop(); live = null; } return f3().then((m) => { if (!el.isConnected) return null; live = m.mount(el, EX, k); return live; }).catch(() => { el.innerHTML = figSvg(k); return null; }); }
+function stopLive() { if (live) { live.stop(); live = null; } }
+const MUS = { abs: "Rechte buikspieren", obliques: "Schuine buikspieren", chest: "Borst", triceps: "Triceps", shoulders: "Schouders", glutes: "Bilspieren", quads: "Bovenbenen", hipflex: "Heupbuigers", lowerback: "Onderrug" };
+const MUSDATA = { deadbug: [["abs"], ["obliques", "hipflex", "lowerback"]], plank: [["abs"], ["shoulders", "glutes", "obliques"]], revcrunch: [["abs"], ["hipflex", "obliques"]], side: [["obliques"], ["abs", "shoulders", "glutes"]], climber: [["abs"], ["shoulders", "hipflex", "quads"]], hollow: [["abs"], ["hipflex", "quads"]], pushup: [["chest", "triceps"], ["shoulders", "abs"]] };
+function muscleMap(prim, sec) {
+  const c = (g) => (prim.includes(g) ? "m-p" : sec.includes(g) ? "m-s" : "m-o");
+  const body = `<circle cx="50" cy="16" r="10"/><path d="M44 26h12v6H44z"/><path d="M30 34q20-6 40 0l6 6 4 30-4 30-6-2-2-28-2 30q0 10-4 16l-2 6H40l-2-6q-4-6-4-16l-2-30-2 28-6 2-4-30 4-30z"/><path d="M38 106h24l-2 44-3 40h-6l-3-40-3 40h-6l-3-40z"/>`;
+  const front = `<g class="m-body">${body}</g>
+    <path class="${c("shoulders")}" d="M30 34q-6 2-7 10l7 2 4-8z M70 34q6 2 7 10l-7 2-4-8z"/>
+    <path class="${c("chest")}" d="M36 38q7-3 13 0v12q-7 3-14-1z M64 38q-7-3-13 0v12q7 3 14-1z"/>
+    <g class="${c("abs")}"><rect x="43" y="54" width="6" height="8" rx="2"/><rect x="51" y="54" width="6" height="8" rx="2"/><rect x="43" y="64" width="6" height="8" rx="2"/><rect x="51" y="64" width="6" height="8" rx="2"/><rect x="43" y="74" width="6" height="9" rx="2"/><rect x="51" y="74" width="6" height="9" rx="2"/></g>
+    <path class="${c("obliques")}" d="M36 54l5 2v26l-4-4z M64 54l-5 2v26l4-4z"/>
+    <path class="${c("hipflex")}" d="M40 88l7 6v10l-8-6z M60 88l-7 6v10l8-6z"/>
+    <path class="${c("quads")}" d="M39 108l9 2-1 34h-6z M61 108l-9 2 1 34h6z"/>`;
+  const back = `<g class="m-body">${body}</g>
+    <path class="${c("shoulders")}" d="M30 34q-6 2-7 10l7 2 4-8z M70 34q6 2 7 10l-7 2-4-8z"/>
+    <path class="${c("triceps")}" d="M24 46l5 1-1 18-5-2z M76 46l-5 1 1 18 5-2z"/>
+    <path class="${c("lowerback")}" d="M43 70h14v16H43z"/>
+    <path class="${c("glutes")}" d="M38 90q6-3 12 0v14q-6 3-12 0z M62 90q-6-3-12 0v14q6 3 12 0z"/>`;
+  return `<div class="mmap"><svg viewBox="0 0 100 196" aria-hidden="true">${front}</svg><svg viewBox="0 0 100 196" aria-hidden="true">${back}</svg></div>`;
+}
+const exPlan = (k) => { const c = coreTiming(); if (k === "plank") return { sets: ["2×"], rest: `${plankSecs()}s`, label: "per dag" }; if (k === "pushup") { const pp = pushPhase(); return { sets: ["3×", pp.r.replace("3 × ", "")], rest: "75s", label: pp.t }; } return { sets: ["2 rondes"], rest: `${c.work}s / ${c.rest}s`, label: "in Core 12" }; };
+
 function viewTrain() {
   const c = coreTiming(), pp = pushPhase();
   $("#root").innerHTML = header("Training", "Week " + WK() + " · bouwt vanzelf op") + `
   <main class="pad view">
-    <p class="small mute">Core: ${c.work} sec oefenen, ${c.rest} sec rust, 2 rondes. Plank: ${plankSecs()} sec, 's ochtends en 's avonds.</p>
-    <div class="tcards" style="margin-top:12px">${[["core", "hollow", "Core 12", "6 oefeningen, 2 rondes, 12 minuten."], ["plank", "plank", `Plank ${plankSecs()} sec`, "Elke dag 2 keer. Elke week 10 sec langer, tot 90."], ["push", "pushup", "Opdrukschool", `${pp.t}, ${pp.r}.`]].map(([k, f, t, d]) => `<div class="card tcard">${figSvg(f)}<h3>${esc(t)}</h3><p class="small mute" style="margin:4px 0 12px">${esc(d)}</p><button class="btn block" data-start="${k}">Start</button></div>`).join("")}</div>
-    <div class="section-title"><h2>Opdrukken: ellebogen</h2></div>
-    <div class="card elb">
-      <svg viewBox="0 0 230 100" role="img" aria-label="Bovenaanzicht: ellebogen opzij versus schuin naar achteren"><circle cx="55" cy="22" r="9" class="b"/><rect x="38" y="34" width="34" height="56" rx="10" class="b"/><polyline points="40,44 8,44" class="bad"/><polyline points="70,44 102,44" class="bad"/><circle cx="175" cy="22" r="9" class="b"/><rect x="158" y="34" width="34" height="56" rx="10" class="b"/><polyline points="160,44 142,70 146,44" class="good"/><polyline points="190,44 208,70 204,44" class="good"/></svg>
-      <div class="grid2 small"><span><b>Nu:</b> ellebogen recht opzij. Belast je schouders.</span><span><b>Doel:</b> schuin naar achteren, ±45°.</span></div>
-      <ul class="small" style="padding-left:18px;margin:10px 0 0"><li>Handen net buiten schouderbreedte, vingers naar voren.</li><li>Duw "de vloer uit elkaar"; je ellebogen draaien vanzelf naar achteren.</li><li>Lukt het niet netjes? Een stap hoger. Techniek gaat voor aantallen.</li></ul>
-      <ul class="list small" style="margin-top:10px">${PUSH.map((p) => `<li style="${p === pp ? "color:var(--hot);font-weight:600" : ""}"><span>${esc(p.l)}</span><span style="text-align:right">${esc(p.t)} · ${esc(p.r)}</span></li>`).join("")}</ul>
+    <section class="tw-hero" data-start="core">
+      ${figImg("deadbug", 680, 600, "tw-img")}
+      <div class="tw-shade"></div>
+      <div class="tw-body"><span class="tw-tag">Workout van vandaag</span><h2>Core 12</h2>
+        <div class="tw-meta"><span>12 min</span><span>6 oefeningen</span><span>${c.work}s aan · ${c.rest}s rust</span></div>
+        <span class="btn tw-start">Start workout</span></div>
+    </section>
+    <div class="grid2" style="margin-top:12px">
+      <section class="tw-tile" data-start="plank">${figImg("plank", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Plank</h3><span>${plankSecs()} sec · 2× per dag</span></div></section>
+      <section class="tw-tile" data-start="push">${figImg("pushup", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Opdrukschool</h3><span>${esc(pp.r)}</span></div></section>
     </div>
-    <div class="section-title"><h2>Oefeningen</h2></div>
-    <div class="stack">${Object.entries(EX).map(([k, e]) => `<div class="card lib">${figSvg(k)}<div><h3>${esc(e.n)}</h3><ul>${e.cue.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><a class="link tiny" href="${yt(e.q)}" target="_blank" rel="noopener">Filmpje zoeken op YouTube</a></div></div>`).join("")}</div>
+    <div class="section-title"><h2>Oefeningen</h2><span class="tiny mute">Tik voor uitleg</span></div>
+    <div class="exgrid">${Object.keys(EX).map((k) => `<button class="extile" data-ex="${k}">${figImg(k, 360, 230, "ex-img")}<span class="ex-n">${esc(EX[k].n)}</span><span class="ex-m">${esc(MUS[MUSDATA[k][0][0]])}</span></button>`).join("")}</div>
   </main>`;
+  $("#root").querySelectorAll(".extile").forEach((b) => (b.onclick = () => exerciseSheet(b.dataset.ex)));
+  hydrateFigs($("#root"));
+}
+function exerciseSheet(k) {
+  const e = EX[k], [prim, sec] = MUSDATA[k], pl = exPlan(k);
+  openSheet(`<div class="ex-stage" id="exStage"></div>
+    <h2 style="margin-top:14px">${esc(e.n)}</h2><div class="row tiny mute" style="gap:6px;margin-top:4px"><span class="lvl"><i></i><i></i><i class="off"></i></span>Beginner · ${esc(pl.label)}</div>
+    <div class="ex-grid">${pl.sets.map((s) => `<div>${esc(s)}</div>`).join("")}<div class="t">⏱ ${esc(pl.rest)}</div></div>
+    <div class="section-title"><h3>Zo doe je het</h3></div>
+    <ol class="steps">${e.cue.map((c) => `<li>${esc(c)}</li>`).join("")}</ol>
+    ${k === "pushup" ? `<div class="card flat small" style="margin-top:8px"><b>Jouw aandachtspunt:</b> ellebogen schuin naar achteren (±45°), niet recht opzij. Duw "de vloer uit elkaar", dan draaien ze vanzelf goed. Opbouw nu: ${esc(pushPhase().t)}, ${esc(pushPhase().r)}.</div>` : ""}
+    <div class="ex-mus"><div><div class="tiny mute">Primair</div><b>${prim.map((g) => esc(MUS[g])).join(", ")}</b><div class="tiny mute" style="margin-top:10px">Secundair</div><span class="small">${sec.map((g) => esc(MUS[g])).join(", ")}</span></div>${muscleMap(prim, sec)}</div>
+    <p style="margin-top:14px"><a class="link small" href="${yt(e.q)}" target="_blank" rel="noopener">Uitleg-filmpje zoeken op YouTube</a></p>`, (el) => { mountLive($("#exStage", el), k); });
+  sheetCleanup = stopLive;
 }
 let R = null, actx = null;
 function beep(f, d) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = 0.15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (d || 0.15)); } catch (e) {} }
@@ -558,11 +648,25 @@ function buildSteps(kind) {
   if (kind === "push") { const pp = pushPhase(); for (let i = 1; i <= 3; i++) { s.push({ ex: "pushup", secs: 0, name: `Set ${i} van 3`, reps: pp.t + ": " + pp.r.replace("3 × ", "") }); if (i < 3) s.push({ ex: null, secs: 75, name: "Rust", next: "pushup" }); } }
   s[0].next = s[1].ex; return s;
 }
+const RING = 2 * Math.PI * 92;
+const IC = { pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>', next: '<svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a1 1 0 0 0 1.6.8l8-5.8a1 1 0 0 0 0-1.6l-8-5.8A1 1 0 0 0 5 6.2z"/><rect x="16.5" y="5" width="3" height="14" rx="1.2"/></svg>', close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
 function startSession(kind) {
   if (!P()) return; R = { kind, steps: buildSteps(kind), i: 0, end: 0, paused: false, left: 0, done: false }; beep(660, 0.05);
-  const pl = $("#player"); pl.innerHTML = `<div class="pbar"><i id="pBar"></i></div><div class="pad" style="padding-top:14px;padding-bottom:24px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 id="pName"></h2><button class="btn sm ghost" id="pClose">Stop</button></div><div class="pfig" id="pFig"></div><div class="ptime" id="pTime"></div><p id="pReps" style="text-align:center;font-weight:600;font-size:18px"></p><ul class="pcue" id="pCue"></ul><div class="grid2"><button class="btn ghost" id="pPause">Pauze</button><button class="btn" id="pSkip">Volgende</button></div><p style="margin-top:14px"><a class="link small" id="pVid" target="_blank" rel="noopener" href="https://www.youtube.com">Filmpje zoeken op YouTube</a></p></div>`;
+  const work = R.steps.filter((s) => s.ex).length;
+  const pl = $("#player"); pl.innerHTML = `<div class="pl">
+    <div class="pl-top"><button class="pl-ic" id="pClose" aria-label="Stoppen">${IC.close}</button><div class="pl-count" id="pCount"></div><div style="width:44px"></div></div>
+    <div class="pl-bar"><i id="pBar"></i></div>
+    <div class="pl-stage"><div class="pl-glow"></div><div class="pl-fig" id="pFig"></div></div>
+    <div class="pl-kicker" id="pKick"></div><h2 class="pl-name" id="pName"></h2>
+    <div class="pl-timer" id="pTimer"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" class="pl-track"/><circle cx="100" cy="100" r="92" class="pl-prog" id="pRing" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="0"/></svg><div class="pl-time"><b id="pTime"></b><span id="pUnit"></span></div></div>
+    <ul class="pl-cues" id="pCue"></ul>
+    <div class="pl-next" id="pNext"></div>
+    <div class="pl-ctrl"><span style="width:56px"></span><button class="pl-main" id="pPause" aria-label="Pauze">${IC.pause}</button><button class="pl-ic big" id="pSkip" aria-label="Volgende">${IC.next}</button></div>
+    <a class="pl-vid" id="pVid" target="_blank" rel="noopener" href="https://www.youtube.com">Uitleg-filmpje zoeken</a>
+  </div>`;
+  R.work = work;
   requestAnimationFrame(() => pl.classList.add("open")); document.body.style.overflow = "hidden";
-  $("#pPause").onclick = () => { if (!R || R.done) return; if (R.paused) { R.end = Date.now() + R.left; R.paused = false; $("#pPause").textContent = "Pauze"; } else { R.left = Math.max(0, R.end - Date.now()); R.paused = true; $("#pPause").textContent = "Verder"; } };
+  $("#pPause").onclick = () => { if (!R || R.done) return; const st = R.steps[R.i]; if (!st.secs) { goStep(R.i + 1); return; } if (R.paused) { R.end = Date.now() + R.left; R.paused = false; $("#pPause").innerHTML = IC.pause; } else { R.left = Math.max(0, R.end - Date.now()); R.paused = true; $("#pPause").innerHTML = IC.play; } };
   $("#pSkip").onclick = () => { if (!R) return; if (R.done) closeSession(); else goStep(R.i + 1); };
   $("#pClose").onclick = closeSession;
   try { navigator.wakeLock && navigator.wakeLock.request("screen").then((l) => (R && (R.lock = l))).catch(() => {}); } catch (e) {}
@@ -571,23 +675,42 @@ function startSession(kind) {
 function goStep(i) {
   if (i >= R.steps.length) return finishSession();
   R.i = i; const st = R.steps[i], k = st.ex || st.next; R.end = Date.now() + st.secs * 1000; R.paused = false;
-  $("#pFig").innerHTML = k ? figSvg(k) : ""; $("#pName").textContent = st.name + (st.round ? `, ronde ${st.round}` : "");
-  $("#pCue").innerHTML = st.ex ? EX[st.ex].cue.map((c) => `<li>${esc(c)}</li>`).join("") : st.next ? `<li>Hierna: ${esc(EX[st.next].n)}</li>` : "";
-  $("#pReps").textContent = st.reps || ""; $("#pSkip").textContent = st.secs ? "Volgende" : "Klaar, verder"; $("#pPause").textContent = "Pauze"; $("#pPause").classList.toggle("hide", !st.secs);
+  const pl = $("#player .pl"); pl.classList.toggle("rest", !st.ex); pl.classList.toggle("reps", !st.secs);
+  if (k) { if (live && R.liveOn) live.set(k); else { R.liveOn = true; mountLive($("#pFig"), k); } }
+  const n = R.steps.slice(0, i + 1).filter((s) => s.ex).length;
+  $("#pCount").textContent = st.ex ? `Oefening ${n} van ${R.work}` : i === 0 ? "Maak je klaar" : "Even op adem komen";
+  $("#pKick").textContent = st.ex ? (st.round ? `Ronde ${st.round}` : R.kind === "push" ? "Opdrukschool" : "Plank") : "Rust";
+  $("#pName").textContent = st.ex ? EX[st.ex].n : st.next ? EX[st.next].n : "";
+  $("#pCue").innerHTML = st.ex ? EX[st.ex].cue.map((c) => `<li>${esc(c)}</li>`).join("") : "";
+  const nx = R.steps.slice(i + 1).find((s) => s.ex);
+  $("#pNext").innerHTML = st.ex && nx ? `<span class="tiny">Hierna</span><b>${esc(EX[nx.ex].n)}</b>` : "";
+  $("#pUnit").textContent = st.secs ? "sec" : "herhalingen"; if (!st.secs) $("#pTime").textContent = (st.reps || "").split(": ").pop();
+  $("#pPause").innerHTML = st.secs ? IC.pause : IC.next.replace("<svg", '<svg class="chk"'); $("#pPause").setAttribute("aria-label", st.secs ? "Pauze" : "Klaar, verder");
   $("#pBar").style.width = (i / R.steps.length) * 100 + "%"; $("#pVid").href = yt(k ? EX[k].q : "core workout thuis");
   if (i > 0) { beep(st.ex ? 880 : 520); if (navigator.vibrate) navigator.vibrate(st.ex ? [60] : [30, 40, 30]); }
   tick();
 }
-function tick() { if (!R || R.done) return; const st = R.steps[R.i]; if (!st.secs) { $("#pTime").textContent = ""; return; } const left = R.paused ? R.left : Math.max(0, R.end - Date.now()); $("#pTime").textContent = Math.ceil(left / 1000); if (!R.paused && left <= 0) goStep(R.i + 1); }
-setInterval(tick, 250);
+function tick() {
+  if (!R || R.done) return; const st = R.steps[R.i]; const ring = $("#pRing"); if (!ring) return;
+  if (!st.secs) { ring.style.strokeDashoffset = "0"; return; }
+  const left = R.paused ? R.left : Math.max(0, R.end - Date.now()); const s = Math.ceil(left / 1000);
+  if ($("#pTime").textContent !== String(s)) { $("#pTime").textContent = s; if (s <= 3 && s > 0 && !R.paused) beep(660, 0.06); }
+  ring.style.strokeDashoffset = String(RING * (1 - left / (st.secs * 1000)));
+  if (!R.paused && left <= 0) goStep(R.i + 1);
+}
+setInterval(tick, 100);
 function finishSession() {
-  const k = R.kind; R.done = true; beep(988, 0.3);
+  const k = R.kind; R.done = true; beep(988, 0.3); if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
   if (k === "core") { saveCheck("core", true); saveCheck("move", true); logWorkout("Core thuis", 12); }
   if (k === "plank") saveCheck(new Date().getHours() < 14 ? "plankAM" : "plankPM", true);
   if (k === "push") { saveCheck("push", true); logWorkout("Opdrukschool", 8); }
-  $("#pName").textContent = "Klaar, goed gedaan"; $("#pTime").textContent = "✓"; $("#pReps").textContent = ""; $("#pFig").innerHTML = ""; $("#pCue").innerHTML = "<li>Opgeslagen bij vandaag.</li>"; $("#pBar").style.width = "100%"; $("#pPause").classList.add("hide"); $("#pSkip").textContent = "Sluiten";
+  const pl = $("#player .pl"); pl.classList.remove("rest", "reps"); pl.classList.add("done");
+  $("#pCount").textContent = "Klaar"; $("#pKick").textContent = "Goed gedaan"; $("#pName").textContent = k === "core" ? "Core 12 afgerond" : k === "push" ? "Opdrukschool afgerond" : "Plank afgerond";
+  stopLive(); $("#pFig").innerHTML = '<div class="pl-trophy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12.5 10 17 19 7"/></svg></div>';
+  $("#pTime").textContent = "✓"; $("#pUnit").textContent = "opgeslagen"; $("#pCue").innerHTML = ""; $("#pNext").innerHTML = ""; $("#pBar").style.width = "100%"; $("#pRing").style.strokeDashoffset = "0";
+  $("#pPause").innerHTML = IC.close; $("#pPause").setAttribute("aria-label", "Sluiten"); $("#pPause").onclick = closeSession; $("#pSkip").classList.add("hide");
 }
-function closeSession() { if (R && R.lock) try { R.lock.release(); } catch (e) {} R = null; $("#player").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => ($("#player").innerHTML = ""), 450); flushRender(); draw(); }
+function closeSession() { stopLive(); if (R && R.lock) try { R.lock.release(); } catch (e) {} R = null; $("#player").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => ($("#player").innerHTML = ""), 450); flushRender(); draw(); }
 
 /* ---------------- Coach ---------------- */
 let coachBusy = false;
