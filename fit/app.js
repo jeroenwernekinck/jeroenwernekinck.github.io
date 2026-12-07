@@ -413,14 +413,26 @@ function viewMenu() {
     <div class="card">
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
       <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-i="${i}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${i}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
-      <div class="grid2" style="margin-top:12px"><button class="btn lime" id="copyShop">Kopieer lijst</button><button class="btn ghost" id="clearDone">Afgevinkt weg</button></div>
-      <p class="tiny mute" style="margin-top:10px">Tik op "AH €" om de goedkoopste variant bij Albert Heijn te kiezen, met bonus.</p>
+      <div class="grid2" style="margin-top:12px"><button class="btn dark" id="ahList">Naar AH-lijstje</button><button class="btn dark" id="ahCart">In AH-mandje</button></div>
+      <div class="grid2" style="margin-top:8px"><button class="btn lime" id="copyShop">Kopieer lijst</button><button class="btn ghost" id="clearDone">Afgevinkt weg</button></div>
+      <p class="tiny mute" style="margin-top:10px">Tik op "AH €" om de goedkoopste variant te kiezen. "Naar AH-lijstje" zet alles op Mijn lijstje in de AH-app; het mandje werkt alleen met gekozen producten.</p>
     </div>
   </main>`;
   $("#root").querySelectorAll(".mday").forEach((b) => (b.onclick = () => dayMenuSheet(b.dataset.day)));
   $("#shopList").onclick = (e) => { const pb = e.target.closest("[data-p]"); if (pb) { productSheet(+pb.dataset.p); return; } const r = e.target.closest("[data-i]"); if (!r) return; const mm = structuredClone(S.menu); mm.shopping[+r.dataset.i].done = !mm.shopping[+r.dataset.i].done; if (navigator.vibrate) navigator.vibrate(8); saveMenu(mm); };
   $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = (mm.shopping || []).concat([{ t: v, done: false }]); $("#shopIn").value = ""; $("#shopIn").blur(); saveMenu(mm); };
   $("#clearDone").onclick = () => { if (!S.menu) return; const mm = structuredClone(S.menu); mm.shopping = (mm.shopping || []).filter((x) => !x.done); saveMenu(mm); toast("Opgeruimd"); };
+  const toAH = async (action, btn) => {
+    const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
+    btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
+    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
+      if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); }
+      toast(action === "tocart" ? `${data.added} producten in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product overgeslagen)` : ""}` : `${data.added} items op je AH-lijstje`);
+    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account" : m === "no_products" ? "Kies eerst producten via \"AH €\"" : "AH reageert even niet"); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  };
+  $("#ahList").onclick = (e) => toAH("tolist", e.currentTarget);
+  $("#ahCart").onclick = (e) => toAH("tocart", e.currentTarget);
   $("#copyShop").onclick = async () => { const txt = list.filter((x) => !x.done).map((x) => "- " + x.t).join("\n"); try { await navigator.clipboard.writeText(txt); toast("Lijst gekopieerd"); } catch (e) { toast("Kopiëren lukte niet"); } };
 }
 function saveMenu(mm) { S.menu = mm; save("shared/menu", mm); if (S.tab === "menu" && !$("#sheet").classList.contains("open")) draw(); else pending = true; }
