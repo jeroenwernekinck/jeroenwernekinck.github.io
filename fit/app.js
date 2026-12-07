@@ -1,4 +1,4 @@
-/* Fit naar April — app */
+/* Buikbende — app */
 (() => {
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
@@ -95,8 +95,8 @@ let authMode = "signin";
 function authView(msg) {
   $("#tabbar").classList.add("hide");
   $("#root").innerHTML = `<div class="pad auth view">
-    <div class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#d7f36b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div>
-    <div><h1>Fit naar April</h1><p class="mute" style="margin-top:6px">Samen gezonder. Log in met je eigen account.</p></div>
+    <img class="logo" src="icons/icon-192.png" alt="" width="72" height="72">
+    <div><h1>Buikbende</h1><p class="mute" style="margin-top:6px">Samen strakker, samen lichter. Log in met je eigen account.</p></div>
     <div class="seg" role="group"><button type="button" data-m="signin" aria-pressed="${authMode === "signin"}">Inloggen</button><button type="button" data-m="signup" aria-pressed="${authMode === "signup"}">Account maken</button></div>
     <form id="authForm" class="stack" style="gap:4px">
       <label class="f" for="a_email">E-mail</label><input id="a_email" type="email" autocomplete="email" required>
@@ -260,7 +260,7 @@ function viewToday() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   $("#root").innerHTML = header((h < 12 ? "Goedemorgen " : h < 18 ? "Goedemiddag " : "Goedenavond ") + p.name, new Date().toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })) + `
   <main class="pad view">
-    ${ios && !standalone ? `<div class="card flat small" style="margin-bottom:12px">Tip: tik op <b>Deel</b> en kies <b>Zet op beginscherm</b>. Dan werkt Fit als een echte app.</div>` : ""}
+    ${ios && !standalone ? `<div class="card flat small" style="margin-bottom:12px">Tip: tik op <b>Deel</b> en kies <b>Zet op beginscherm</b>. Dan werkt Buikbende als een echte app.</div>` : ""}
     <section class="hero">
       <div class="hero-grid">
         <div class="ring">${ringSVG()}<div class="center"><div><b id="ringTxt" class="num">0/0</b><span>vandaag</span></div></div></div>
@@ -417,16 +417,54 @@ function viewMenu() {
 
 /* ---------------- Training ---------------- */
 const EX = {
-  deadbug: { n: "Dead bug", q: "dead bug oefening uitleg", cue: ["Onderrug plat tegen de grond", "Arm en tegenovergesteld been langzaam uitstrekken", "Uitademen terwijl je strekt, dan wisselen"], A: { h: [28, 86], l: ["40,90 100,92", "42,89 46,48", "100,92 102,62 132,62"] }, B: { h: [28, 86], l: ["40,90 100,92", "42,89 6,84", "100,92 172,86"] } },
-  plank: { n: "Plank", q: "plank oefening goede houding", cue: ["Ellebogen onder je schouders", "Billen en buik aanspannen, lichaam in één lijn", "Rustig doorademen"], A: { h: [36, 68], l: ["48,75 112,81 174,96", "48,75 50,99 74,99"] } },
-  revcrunch: { n: "Reverse crunch", q: "reverse crunch uitleg", cue: ["Handen naast je lichaam op de grond", "Knieën naar je borst, billen net los van de grond", "Langzaam terug, niet zwaaien"], A: { h: [26, 88], l: ["38,92 100,93", "40,93 92,98", "100,93 116,62 140,72"] }, B: { h: [26, 88], l: ["38,92 96,86", "40,93 92,98", "96,86 82,44 108,32"] } },
-  side: { n: "Zijplank", q: "zijplank side plank uitleg", cue: ["Elleboog onder je schouder", "Heupen hoog, lichaam in één lijn", "Halverwege van kant wisselen"], A: { h: [44, 52], l: ["56,60 112,76 176,97", "56,60 56,99 76,99", "56,60 70,30"] } },
-  climber: { n: "Mountain climber, rustig", q: "mountain climbers slow uitleg", cue: ["Handen onder je schouders", "Knie rustig naar je borst, heupen laag", "Gecontroleerd wisselen, geen haast"], A: { h: [38, 58], l: ["50,64 112,72", "50,64 50,99", "112,72 78,84 92,99", "112,72 174,97"] }, B: { h: [38, 58], l: ["50,64 112,72", "50,64 50,99", "112,72 174,97", "112,72 84,86 98,99"] } },
-  hollow: { n: "Hollow hold, knieën gebogen", q: "hollow body hold beginner", cue: ["Onderrug tegen de grond drukken", "Schouders en voeten net los van de grond", "Vanaf week 5: benen verder strekken"], A: { h: [30, 76], l: ["42,84 100,94", "42,84 92,70", "100,94 112,68 138,76"] } },
-  pushup: { n: "Opdrukken", q: "push up elbows 45 degrees technique", cue: ["Handen net buiten schouderbreedte", "Ellebogen schuin naar achteren, ongeveer 45°", "Lichaam als een plank, borst bijna tegen de rand"], x: '<rect x="12" y="66" width="46" height="35" rx="3" class="obj"/>', A: { h: [38, 38], l: ["50,46 112,66 176,99", "50,46 42,66"] }, B: { h: [46, 52], l: ["56,58 114,74 176,99", "56,58 70,64 42,66"] } },
+  deadbug: { n: "Dead bug", q: "dead bug oefening uitleg", cue: ["Onderrug plat tegen de grond", "Arm en tegenovergesteld been langzaam uitstrekken", "Uitademen terwijl je strekt, dan wisselen"],
+    A: { h: [22, 86], s: [38, 90], p: [98, 92], kn: [102, 62], an: [134, 62], kf: [104, 63], af: [136, 64], en: [42, 68], wn: [44, 46], ef: [46, 69], wf: [48, 47] },
+    B: { h: [22, 86], s: [38, 90], p: [98, 92], kn: [134, 88], an: [172, 88], kf: [104, 63], af: [136, 64], en: [18, 82], wn: [0, 86], ef: [46, 69], wf: [48, 47] } },
+  plank: { n: "Plank", q: "plank oefening goede houding", cue: ["Ellebogen onder je schouders", "Billen en buik aanspannen, lichaam in één lijn", "Rustig doorademen"],
+    A: { h: [28, 64], s: [44, 72], p: [110, 78], kn: [142, 86], an: [176, 96], kf: [144, 85], af: [178, 95], en: [44, 96], wn: [68, 96], ef: [48, 95], wf: [72, 95] },
+    B: { h: [28, 63], s: [44, 71], p: [110, 76], kn: [142, 85], an: [176, 96], kf: [144, 84], af: [178, 95], en: [44, 96], wn: [68, 96], ef: [48, 95], wf: [72, 95] } },
+  revcrunch: { n: "Reverse crunch", q: "reverse crunch uitleg", cue: ["Handen naast je lichaam op de grond", "Knieën naar je borst, billen net los van de grond", "Langzaam terug, niet zwaaien"],
+    A: { h: [22, 86], s: [38, 90], p: [98, 92], kn: [112, 62], an: [140, 70], kf: [114, 63], af: [142, 71], en: [64, 96], wn: [88, 97], ef: [66, 95], wf: [90, 96] },
+    B: { h: [22, 86], s: [38, 90], p: [94, 82], kn: [82, 48], an: [108, 34], kf: [84, 49], af: [110, 35], en: [64, 96], wn: [88, 97], ef: [66, 95], wf: [90, 96] } },
+  side: { n: "Zijplank", q: "zijplank side plank uitleg", cue: ["Elleboog onder je schouder", "Heupen hoog, lichaam in één lijn", "Halverwege van kant wisselen"],
+    A: { h: [40, 44], s: [54, 54], p: [112, 74], kn: [144, 86], an: [176, 96], kf: [146, 84], af: [178, 93], en: [54, 96], wn: [76, 96], ef: [60, 34], wf: [66, 14] },
+    B: { h: [40, 46], s: [54, 56], p: [112, 78], kn: [144, 88], an: [176, 96], kf: [146, 86], af: [178, 93], en: [54, 96], wn: [76, 96], ef: [60, 36], wf: [66, 16] } },
+  climber: { n: "Mountain climber, rustig", q: "mountain climbers slow uitleg", cue: ["Handen onder je schouders", "Knie rustig naar je borst, heupen laag", "Gecontroleerd wisselen, geen haast"],
+    A: { h: [30, 48], s: [46, 58], p: [112, 66], kn: [82, 80], an: [98, 98], kf: [144, 80], af: [176, 96], en: [46, 78], wn: [46, 98], ef: [50, 78], wf: [50, 98] },
+    B: { h: [30, 48], s: [46, 58], p: [112, 66], kn: [144, 80], an: [176, 96], kf: [84, 80], af: [100, 98], en: [46, 78], wn: [46, 98], ef: [50, 78], wf: [50, 98] } },
+  hollow: { n: "Hollow hold, knieën gebogen", q: "hollow body hold beginner", cue: ["Onderrug tegen de grond drukken", "Schouders en voeten net los van de grond", "Vanaf week 5: benen verder strekken"],
+    A: { h: [26, 74], s: [40, 82], p: [100, 94], kn: [114, 66], an: [140, 74], kf: [116, 67], af: [142, 75], en: [64, 74], wn: [86, 68], ef: [66, 75], wf: [88, 69] },
+    B: { h: [26, 72], s: [40, 80], p: [100, 94], kn: [114, 64], an: [140, 72], kf: [116, 65], af: [142, 73], en: [64, 72], wn: [86, 66], ef: [66, 73], wf: [88, 67] } },
+  pushup: { n: "Opdrukken", q: "push up elbows 45 degrees technique", cue: ["Handen net buiten schouderbreedte", "Ellebogen schuin naar achteren, ongeveer 45°", "Lichaam als een plank, borst bijna tegen de rand"], x: '<rect x="14" y="68" width="44" height="31" rx="5" class="obj"/>',
+    A: { h: [34, 34], s: [50, 44], p: [112, 68], kn: [144, 84], an: [176, 98], kf: [146, 83], af: [178, 97], en: [46, 56], wn: [42, 68], ef: [50, 56], wf: [46, 68] },
+    B: { h: [40, 50], s: [56, 58], p: [114, 76], kn: [146, 88], an: [176, 98], kf: [148, 87], af: [178, 97], en: [74, 58], wn: [42, 68], ef: [78, 58], wf: [46, 68] } },
 };
-const pose = (p) => `<circle cx="${p.h[0]}" cy="${p.h[1]}" r="8"/>` + p.l.map((s) => `<polyline points="${s}"/>`).join("");
-const figSvg = (k) => { const e = EX[k]; return `<svg viewBox="0 0 200 110" class="pose${e.B ? " anim" : ""}" role="img" aria-label="${esc(e.n)}"><line x1="0" y1="101" x2="200" y2="101" class="floor"/>${e.x || ""}<g class="pa">${pose(e.A)}</g>${e.B ? `<g class="pb">${pose(e.B)}</g>` : ""}</svg>`; };
+const lerp = (A, B, t) => { const o = {}; for (const k in A) o[k] = [A[k][0] + (B[k][0] - A[k][0]) * t, A[k][1] + (B[k][1] - A[k][1]) * t]; return o; };
+const pth = (...pts) => "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L");
+function poseParts(P) {
+  const sh = [P.p[0] + (P.kn[0] - P.p[0]) * 0.38, P.p[1] + (P.kn[1] - P.p[1]) * 0.38];
+  return { lf: pth(P.p, P.kf, P.af), af: pth(P.s, P.ef, P.wf), tor: pth(P.s, P.p), sh: pth(P.p, sh), ln: pth(P.p, P.kn, P.an), an: pth(P.s, P.en, P.wn) };
+}
+function applyPose(svg, P) {
+  const q = poseParts(P); for (const k in q) { const el = svg.querySelector(".f-" + k); if (el) el.setAttribute("d", q[k]); }
+  const h = svg.querySelector(".f-h"); h.setAttribute("cx", P.h[0].toFixed(1)); h.setAttribute("cy", P.h[1].toFixed(1));
+  const ft = svg.querySelector(".f-ft"); ft.setAttribute("cx", P.an[0].toFixed(1)); ft.setAttribute("cy", P.an[1].toFixed(1));
+}
+function figSvg(k) {
+  const e = EX[k], q = poseParts(e.A);
+  return `<svg viewBox="0 0 200 110" class="fig2" data-ex="${k}" role="img" aria-label="${esc(e.n)}"><ellipse cx="100" cy="101" rx="92" ry="4" class="f-mat"/>${e.x || ""}<path class="f-lf far" d="${q.lf}"/><path class="f-af far arm" d="${q.af}"/><path class="f-tor" d="${q.tor}"/><path class="f-sh" d="${q.sh}"/><circle class="f-h" r="9.5" cx="${e.A.h[0]}" cy="${e.A.h[1]}"/><path class="f-ln near" d="${q.ln}"/><circle class="f-ft" r="5" cx="${e.A.an[0]}" cy="${e.A.an[1]}"/><path class="f-an near arm" d="${q.an}"/></svg>`;
+}
+{ // smooth pose animation for every visible figure
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const loop = (now) => {
+    if (!still.matches) {
+      const ph = (now % 2800) / 2800; const seg = ph < 0.35 ? ph / 0.35 : ph < 0.5 ? 1 : ph < 0.85 ? 1 - (ph - 0.5) / 0.35 : 0; const t = seg * seg * (3 - 2 * seg);
+      document.querySelectorAll("svg.fig2[data-ex]").forEach((svg) => { const e = EX[svg.dataset.ex]; if (e && e.B) applyPose(svg, lerp(e.A, e.B, t)); });
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
 const coreTiming = () => { const w = WK(), work = w <= 2 ? 35 : w <= 4 ? 40 : 45; return { work, rest: 60 - work }; };
 const PUSH = [{ w: 2, l: "Week 1-2", t: "Schuin tegen het aanrecht of de bank", r: "3 × 8-10" }, { w: 4, l: "Week 3-4", t: "Lager: op een stoel of traptrede", r: "3 × 8" }, { w: 6, l: "Week 5-6", t: "Op de grond, alleen langzaam zakken (3 tellen)", r: "3 × 5" }, { w: 999, l: "Week 7+", t: "Op de grond, volledige herhalingen", r: "3 × zoveel als netjes gaat" }];
 const pushPhase = () => PUSH.find((p) => WK() <= p.w);
@@ -512,7 +550,7 @@ function context() {
   const p = P(); const since = new Date(); since.setDate(since.getDate() - 21); const s = ymd(since);
   return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null]), weekmenu: (S.menu && S.menu.days) || null, boodschappen: ((S.menu && S.menu.shopping) || []).map((x) => x.t), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
 }
-const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Fit naar April" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
+const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
 De app heeft een Training-scherm: core 12 min, plank 2x per dag (30 sec, +10/week tot 90), opdrukschool (Jeroens ellebogen gaan te ver opzij; doel ±45°).
 Werk samen: doe eerst een concreet voorstel, vraag of het zo goed is, en pas pas aan met een tool als de gebruiker instemt. Zeg daarna precies wat je veranderd hebt.

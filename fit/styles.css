@@ -203,3 +203,18 @@ ol.steps{padding-left:20px;margin:8px 0}
 ol.steps li{margin-bottom:8px}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (min-width:700px){.hero{padding:24px}.ring{width:132px;height:132px}}
+/* exercise figures */
+.fig2 path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.fig2 .f-mat{fill:var(--surface-2)}
+.fig2 .obj{fill:color-mix(in srgb,var(--deep-2) 35%,var(--surface-2))}
+.fig2 .far{stroke:color-mix(in srgb,var(--ink) 35%,var(--surface))}
+.fig2 .near{stroke:var(--ink)}
+.fig2 .f-lf,.fig2 .f-ln{stroke-width:12}
+.fig2 .arm{stroke-width:8.5}
+.fig2 .f-tor{stroke:var(--hot);stroke-width:21}
+.fig2 .f-sh{stroke:var(--deep-2);stroke-width:14}
+.fig2 .f-h{fill:var(--ink)}
+.fig2 .f-ft{fill:var(--lime);stroke:var(--ink);stroke-width:2}
+.tcard svg.fig2{height:110px}
+.lib svg.fig2{width:96px;height:54px}
+.logo{width:72px;height:72px;border-radius:20px;box-shadow:0 10px 30px rgba(13,59,54,.35)}
