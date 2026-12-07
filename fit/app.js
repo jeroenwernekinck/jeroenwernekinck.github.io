@@ -842,6 +842,7 @@ async function profileSheet() {
   <div class="section-title"><h3>Koppelingen</h3></div>
   <div class="card flat stack small" id="links">
     <div><b>Picnic</b> (bestelgeschiedenis)<p class="mute">Leest je laatste bezorgingen, zodat het menu en de coach weten wat jullie vaak eten.</p><div class="row" style="margin-top:8px"><button class="btn sm dark" id="pcBtn">${S.picnic ? "Opnieuw ophalen" : "Verbinden"}</button></div><div id="pcBox">${S.picnic ? picnicSummary(S.picnic) : ""}</div></div>
+<div><b>Albert Heijn-account</b> (lijstje en mandje)<p class="mute" id="ahStat">Status ophalen…</p><details style="margin-top:6px"><summary class="link">Koppelen met inlogsleutel</summary><form class="row" id="ahF" style="margin-top:8px"><input class="grow" id="ahTok" placeholder="Plak hier de refresh_token" autocomplete="off"><button class="btn sm">Koppel</button></form></details></div>
     <div><b>Apple Gezondheid</b> (stappen, slaap, gewicht; ook van je Garmin of Apple Watch)<p class="mute">Een iPhone-opdracht stuurt elke avond je cijfers naar de app.</p><button class="btn sm dark" id="tokBtn" style="margin-top:8px">Instellen</button><div id="tokBox"></div></div>
   </div>
   <div class="section-title"><h3>Gezin</h3></div>
@@ -854,6 +855,9 @@ async function profileSheet() {
     $("#pwBtn", el).onclick = passwordReset;
     $("#tokBtn", el).onclick = shortcutSetup;
     $("#pcBtn", el).onclick = () => picnicFlow($("#pcBox", el));
+    const ahStat = (c) => { const e = $("#ahStat", el); if (e) e.textContent = c ? "Gekoppeld. Gebruik bij Menu de knoppen Naar AH-lijstje en In AH-mandje." : "Nog niet gekoppeld."; };
+    sb.functions.invoke("ah-account", { body: { action: "status" } }).then(({ data }) => ahStat(data && data.connected)).catch(() => ahStat(false));
+    $("#ahF", el).onsubmit = async (e) => { e.preventDefault(); const { data, error } = await sb.functions.invoke("ah-account", { body: { action: "connect", refreshToken: $("#ahTok", el).value } }); $("#ahTok", el).value = ""; if (error || !data.connected) toast("Koppelen lukte niet: sleutel ongeldig of verlopen"); else { toast("Albert Heijn gekoppeld"); ahStat(true); } };
     sb.from("households").select("invite_code").maybeSingle().then(({ data }) => { const f = $("#fam", el); if (!f) return; const other = SLOTS.find((x) => x !== S.slot); f.innerHTML = `Gezinscode: <b class="num">${esc((data && data.invite_code) || "–")}</b><p class="mute" style="margin-top:4px">${esc(nameOf(other))} maakt een eigen account en vult deze code in bij "Wie ben jij?".</p>`; });
   });
 }
