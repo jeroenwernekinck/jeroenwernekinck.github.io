@@ -653,11 +653,18 @@ function buildSteps(kind) {
 }
 const RING = 2 * Math.PI * 92;
 const IC = { pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>', next: '<svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a1 1 0 0 0 1.6.8l8-5.8a1 1 0 0 0 0-1.6l-8-5.8A1 1 0 0 0 5 6.2z"/><rect x="16.5" y="5" width="3" height="14" rx="1.2"/></svg>', close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
+let voiceOn = true; try { voiceOn = localStorage.getItem("bb-voice") !== "0"; } catch (e) {}
+let nlVoice = null; const pickVoice = () => { try { const vs = speechSynthesis.getVoices(); nlVoice = vs.find((v) => /nl[-_]NL/i.test(v.lang)) || vs.find((v) => /^nl/i.test(v.lang)) || null; } catch (e) {} };
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(t) { if (!voiceOn || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "nl-NL"; if (nlVoice) u.voice = nlVoice; u.rate = 1.03; speechSynthesis.speak(u); } catch (e) {} }
+const VOL_ON = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a.6.6 0 0 0 1-.5V5.4a.6.6 0 0 0-1-.5L8 8.5H5a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const VOL_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a.6.6 0 0 0 1-.5V5.4a.6.6 0 0 0-1-.5L8 8.5H5a1 1 0 0 0-1 1z"/><path d="M17 9.5l5 5M22 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const mmss = (sec) => Math.floor(sec / 60) + ":" + String(Math.max(0, Math.round(sec % 60))).padStart(2, "0");
 function startSession(kind) {
   if (!P()) return; R = { kind, steps: buildSteps(kind), i: 0, end: 0, paused: false, left: 0, done: false }; beep(660, 0.05);
   const work = R.steps.filter((s) => s.ex).length;
   const pl = $("#player"); pl.innerHTML = `<div class="pl">
-    <div class="pl-top"><button class="pl-ic" id="pClose" aria-label="Stoppen">${IC.close}</button><div class="pl-count" id="pCount"></div><div style="width:44px"></div></div>
+    <div class="pl-top"><button class="pl-ic" id="pClose" aria-label="Stoppen">${IC.close}</button><div class="pl-count" id="pCount"></div><button class="pl-ic" id="pVoice" aria-label="Stem aan of uit">${voiceOn ? VOL_ON : VOL_OFF}</button></div>
     <div class="pl-bar"><i id="pBar"></i></div>
     <div class="pl-stage"><div class="pl-glow"></div><div class="pl-fig" id="pFig"></div></div>
     <div class="pl-kicker" id="pKick"></div><h2 class="pl-name" id="pName"></h2>
@@ -672,6 +679,7 @@ function startSession(kind) {
   $("#pPause").onclick = () => { if (!R || R.done) return; const st = R.steps[R.i]; if (!st.secs) { goStep(R.i + 1); return; } if (R.paused) { R.end = Date.now() + R.left; R.paused = false; $("#pPause").innerHTML = IC.pause; } else { R.left = Math.max(0, R.end - Date.now()); R.paused = true; $("#pPause").innerHTML = IC.play; } };
   $("#pSkip").onclick = () => { if (!R) return; if (R.done) closeSession(); else goStep(R.i + 1); };
   $("#pClose").onclick = closeSession;
+  $("#pVoice").onclick = () => { voiceOn = !voiceOn; try { localStorage.setItem("bb-voice", voiceOn ? "1" : "0"); } catch (e) {} $("#pVoice").innerHTML = voiceOn ? VOL_ON : VOL_OFF; if (!voiceOn && "speechSynthesis" in window) speechSynthesis.cancel(); else say("Stem staat aan"); };
   try { navigator.wakeLock && navigator.wakeLock.request("screen").then((l) => (R && (R.lock = l))).catch(() => {}); } catch (e) {}
   goStep(0);
 }
@@ -691,19 +699,27 @@ function goStep(i) {
   $("#pPause").innerHTML = st.secs ? IC.pause : IC.next.replace("<svg", '<svg class="chk"'); $("#pPause").setAttribute("aria-label", st.secs ? "Pauze" : "Klaar, verder");
   $("#pBar").style.width = (i / R.steps.length) * 100 + "%"; $("#pVid").href = yt(k ? EX[k].q : "core workout thuis");
   if (i > 0) { beep(st.ex ? 880 : 520); if (navigator.vibrate) navigator.vibrate(st.ex ? [60] : [30, 40, 30]); }
+  R.said = {};
+  if (st.ex) say(`${st.round === 2 && n === R.work ? "Laatste oefening. " : ""}${EX[st.ex].n}${st.secs ? ", " + st.secs + " seconden" : ", " + (st.reps || "").split(": ").pop() + " herhalingen"}. ${EX[st.ex].cue[0]}.`);
+  else if (i === 0) say(`Maak je klaar. We beginnen met ${EX[st.next].n}.`);
+  else if (st.next) say(`Rust, ${st.secs} seconden. Hierna: ${EX[st.next].n}.`);
   tick();
 }
 function tick() {
   if (!R || R.done) return; const st = R.steps[R.i]; const ring = $("#pRing"); if (!ring) return;
   if (!st.secs) { ring.style.strokeDashoffset = "0"; return; }
   const left = R.paused ? R.left : Math.max(0, R.end - Date.now()); const s = Math.ceil(left / 1000);
-  if ($("#pTime").textContent !== String(s)) { $("#pTime").textContent = s; if (s <= 3 && s > 0 && !R.paused) beep(660, 0.06); }
+  if ($("#pTime").textContent !== String(s)) { $("#pTime").textContent = s; if (s <= 3 && s > 0 && !R.paused) beep(660, 0.06);
+    const restAll = left / 1000 + R.steps.slice(R.i + 1).reduce((a, x) => a + (x.secs || 40), 0); const n = R.steps.slice(0, R.i + 1).filter((x) => x.ex).length;
+    $("#pCount").textContent = (st.ex ? `Oefening ${n} van ${R.work}` : R.i === 0 ? "Maak je klaar" : "Rust") + ` · nog ${mmss(restAll)}`;
+    if (!R.paused && st.ex && st.secs >= 30 && s === Math.round(st.secs / 2) && !R.said.half) { R.said.half = 1; say("Halverwege. Goed bezig."); }
+    if (!R.paused && st.ex && s === 10 && !R.said.ten) { R.said.ten = 1; say("Nog tien seconden."); } }
   ring.style.strokeDashoffset = String(RING * (1 - left / (st.secs * 1000)));
   if (!R.paused && left <= 0) goStep(R.i + 1);
 }
 setInterval(tick, 100);
 function finishSession() {
-  const k = R.kind; R.done = true; beep(988, 0.3); if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
+  const k = R.kind; R.done = true; beep(988, 0.3); say("Klaar! Goed gedaan. Je training is opgeslagen."); if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
   if (k === "core") { saveCheck("core", true); saveCheck("move", true); logWorkout("Core thuis", 12); }
   if (k === "plank") saveCheck(new Date().getHours() < 14 ? "plankAM" : "plankPM", true);
   if (k === "push") { saveCheck("push", true); logWorkout("Opdrukschool", 8); }
@@ -713,7 +729,7 @@ function finishSession() {
   $("#pTime").textContent = "✓"; $("#pUnit").textContent = "opgeslagen"; $("#pCue").innerHTML = ""; $("#pNext").innerHTML = ""; $("#pBar").style.width = "100%"; $("#pRing").style.strokeDashoffset = "0";
   $("#pPause").innerHTML = IC.close; $("#pPause").setAttribute("aria-label", "Sluiten"); $("#pPause").onclick = closeSession; $("#pSkip").classList.add("hide");
 }
-function closeSession() { stopLive(); if (R && R.lock) try { R.lock.release(); } catch (e) {} R = null; $("#player").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => ($("#player").innerHTML = ""), 450); flushRender(); draw(); }
+function closeSession() { try { speechSynthesis.cancel(); } catch (e) {} stopLive(); if (R && R.lock) try { R.lock.release(); } catch (e) {} R = null; $("#player").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => ($("#player").innerHTML = ""), 450); flushRender(); draw(); }
 
 /* ---------------- Coach ---------------- */
 let coachBusy = false;
