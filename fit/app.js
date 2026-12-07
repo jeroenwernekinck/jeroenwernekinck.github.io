@@ -176,6 +176,7 @@ async function boot() {
   DB.watch("col", `p/${s}/h`, (rows) => { S.h = {}; rows.forEach((r) => (S.h[r.id] = r)); if (S.ready) soon(); }, { order: "date", desc: true, limit: 60 });
   DB.watch("doc", "chat/" + s, (d) => { if (!coachBusy) { S.chat = (d && d.turns) || []; if (S.ready && S.tab === "coach") soon(); } });
   DB.watch("doc", "shared/menu", (d) => { S.menu = d; if (S.ready) soon(); });
+  DB.watch("doc", "shared/picnic", (d) => { S.picnic = d; });
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !S.ready) boot(); if (ev === "SIGNED_OUT") { S.ready = false; watchers.clear(); authView(); } if (ev === "PASSWORD_RECOVERY") passwordReset(); });
 function passwordReset() {
@@ -734,7 +735,7 @@ function renderChat(extra) {
 }
 function context() {
   const p = P(); const since = new Date(); since.setDate(since.getDate() - 21); const s = ymd(since);
-  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null]), weekmenu: (S.menu && S.menu.days) || null, boodschappen: ((S.menu && S.menu.shopping) || []).map((x) => x.t), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
+  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null]), weekmenu: (S.menu && S.menu.days) || null, boodschappen: ((S.menu && S.menu.shopping) || []).map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
 }
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
@@ -810,6 +811,7 @@ async function profileSheet() {
   </form>
   <div class="section-title"><h3>Koppelingen</h3></div>
   <div class="card flat stack small" id="links">
+    <div><b>Picnic</b> (bestelgeschiedenis)<p class="mute">Leest je laatste bezorgingen, zodat het menu en de coach weten wat jullie vaak eten.</p><div class="row" style="margin-top:8px"><button class="btn sm dark" id="pcBtn">${S.picnic ? "Opnieuw ophalen" : "Verbinden"}</button></div><div id="pcBox">${S.picnic ? picnicSummary(S.picnic) : ""}</div></div>
     <div><b>Apple Gezondheid</b> (stappen, slaap, gewicht; ook van je Garmin of Apple Watch)<p class="mute">Een iPhone-opdracht stuurt elke avond je cijfers naar de app.</p><button class="btn sm dark" id="tokBtn" style="margin-top:8px">Instellen</button><div id="tokBox"></div></div>
   </div>
   <div class="section-title"><h3>Gezin</h3></div>
@@ -821,8 +823,18 @@ async function profileSheet() {
     $("#outBtn", el).onclick = () => { closeSheet(); sb.auth.signOut(); };
     $("#pwBtn", el).onclick = passwordReset;
     $("#tokBtn", el).onclick = shortcutSetup;
+    $("#pcBtn", el).onclick = () => picnicFlow($("#pcBox", el));
     sb.from("households").select("invite_code").maybeSingle().then(({ data }) => { const f = $("#fam", el); if (!f) return; const other = SLOTS.find((x) => x !== S.slot); f.innerHTML = `Gezinscode: <b class="num">${esc((data && data.invite_code) || "–")}</b><p class="mute" style="margin-top:4px">${esc(nameOf(other))} maakt een eigen account en vult deze code in bij "Wie ben jij?".</p>`; });
   });
+}
+document.addEventListener("click", (e) => { const b = e.target.closest(".pc-add"); if (!b || b.disabled) return; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = (mm.shopping || []).concat([{ t: b.dataset.t, done: false }]); S.menu = mm; save("shared/menu", mm); b.disabled = true; toast("Op de lijst gezet"); });
+function picnicSummary(d) { return `<p class="tiny mute" style="margin-top:8px">Bijgewerkt ${esc(d.updated || "")} · ${(d.deliveries || []).length} bezorgingen</p><div class="chips" style="flex-wrap:wrap">${(d.top || []).slice(0, 12).map((x) => `<button type="button" class="pc-add" data-t="${esc(x.name)}">+ ${esc(x.name)}</button>`).join("")}</div><p class="tiny mute">Tik op een product om het op de boodschappenlijst te zetten.</p>`; }
+async function picnicCall(body) { const { data, error } = await sb.functions.invoke("picnic", { body }); if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); } return data; }
+async function picnicFlow(box) {
+  if (!box) return; const show = (h) => (box.innerHTML = h);
+  const hist = async () => { show('<p class="mute" style="margin-top:8px">Bestellingen ophalen… (kan even duren)</p>'); try { const d = await picnicCall({ action: "history", n: 8 }); S.picnic = d; show(picnicSummary(d)); } catch (e) { if (String(e.message) === "not_logged_in") return login(); show('<p class="err">Ophalen lukte niet. Probeer het later opnieuw.</p>'); } };
+  const login = async () => { show('<p class="mute" style="margin-top:8px">Inloggen bij Picnic…</p>'); try { const r = await picnicCall({ action: "login" }); if (r.needs2fa) { show(`<p class="small" style="margin-top:8px">Picnic heeft een sms-code gestuurd.</p><form class="row" id="pc2"><input class="grow" id="pcCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Code"><button class="btn sm">Bevestig</button></form>`); $("#pc2", box).onsubmit = async (e) => { e.preventDefault(); try { await picnicCall({ action: "verify2fa", code: $("#pcCode", box).value }); hist(); } catch (er) { toast("Die code klopt niet"); } }; return; } hist(); } catch (e) { const m = String(e.message); show(`<p class="err">${m === "no_credentials" ? "Zet PICNIC_USERNAME en PICNIC_PASSWORD in Supabase (Edge Functions → Secrets)." : m === "login_failed" ? "Inloggen bij Picnic lukte niet. Klopt het wachtwoord?" : "Picnic reageert even niet."}</p>`); } };
+  if (S.picnic) hist(); else login();
 }
 async function shortcutSetup() {
   const box = $("#tokBox"); if (!box) return; box.innerHTML = '<p class="mute" style="margin-top:8px">Code ophalen…</p>';
