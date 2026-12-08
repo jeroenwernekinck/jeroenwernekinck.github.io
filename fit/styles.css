@@ -133,7 +133,7 @@ label.f{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px;font-we
 /* sheet */
 .scrim{position:fixed;inset:0;z-index:40;background:rgba(5,15,13,.42);opacity:0;transition:opacity .3s var(--ease);pointer-events:none}
 .scrim.open{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:760px;margin:0 auto;max-height:92vh;overflow:auto;background:var(--surface);border-radius:24px 24px 0 0;padding:10px max(18px,env(safe-area-inset-left,0px)) calc(22px + env(safe-area-inset-bottom,0px));transform:translateY(104%);transition:transform .42s var(--ease);box-shadow:0 -10px 40px rgba(0,0,0,.18)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:760px;margin:0 auto;max-height:92vh;max-height:92dvh;overflow:auto;outline:none;background:var(--surface);border-radius:24px 24px 0 0;padding:10px max(18px,env(safe-area-inset-left,0px)) calc(22px + env(safe-area-inset-bottom,0px));transform:translateY(104%);transition:transform .42s var(--ease);box-shadow:0 -10px 40px rgba(0,0,0,.18)}
 .sheet.open{transform:none}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
 .sheet h2{margin-bottom:6px}
@@ -195,7 +195,8 @@ label.f{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px;font-we
 .who{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .who button{padding:16px;border-radius:16px;border:2px solid var(--line);background:var(--surface);font-weight:700;transition:all .2s}
 .who button[aria-pressed=true]{border-color:var(--hot);background:var(--hot-soft)}
-.err{color:var(--hot);font-size:14px;min-height:20px}
+.err{color:var(--hot);font-size:14px;min-height:20px}.err.okmsg{color:var(--ok)}
+section[data-start]:focus-visible,.check:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
 .skeleton{background:linear-gradient(90deg,var(--surface-2),var(--surface),var(--surface-2));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:var(--r);height:120px}
 @keyframes sk{to{background-position:-200% 0}}
 code.tok{display:block;font-size:12px;overflow-wrap:anywhere;background:var(--surface-2);padding:10px;border-radius:10px}

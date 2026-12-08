@@ -27,12 +27,18 @@ if (tabFromStore) S.tab = tabFromStore;
 /* ---------------- toast / sheet ---------------- */
 let toastT;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2400); }
+let sheetGen = 0;
 function openSheet(html, onMount) {
+  sheetGen++; lastFocus = document.activeElement;
   $("#sheetBody").innerHTML = html; $("#scrim").classList.add("open"); $("#sheet").classList.add("open");
   document.body.style.overflow = "hidden"; if (onMount) onMount($("#sheetBody"));
+  $("#sheet").setAttribute("tabindex", "-1"); try { $("#sheet").focus({ preventScroll: true }); } catch (e) {}
 }
+let lastFocus = null;
+const sheetLive = (g) => g === sheetGen && $("#sheet").classList.contains("open");
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("open")) closeSheet(); });
 let sheetCleanup = null;
-function closeSheet() { if (sheetCleanup) { try { sheetCleanup(); } catch (e) {} sheetCleanup = null; } $("#scrim").classList.remove("open"); $("#sheet").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => { if (!$("#sheet").classList.contains("open")) $("#sheetBody").innerHTML = ""; }, 450); flushRender(); }
+function closeSheet() { if (sheetCleanup) { try { sheetCleanup(); } catch (e) {} sheetCleanup = null; } $("#scrim").classList.remove("open"); $("#sheet").classList.remove("open"); document.body.style.overflow = ""; setTimeout(() => { if (!$("#sheet").classList.contains("open")) $("#sheetBody").innerHTML = ""; }, 450); flushRender(); if (lastFocus && document.contains(lastFocus)) try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
 $("#scrim").onclick = closeSheet;
 { // swipe down to close
   let y0 = null; const sh = $("#sheet");
@@ -52,7 +58,10 @@ const DB = {
   async del(path) { const { error } = await sb.from("docs").delete().eq("household_id", S.hh).eq("path", path); if (error) throw error; },
   watch(type, key, cb, opts = {}) { const w = { type, key, cb, ...opts }; watchers.add(w); run(w); return () => watchers.delete(w); },
 };
+const busy = {}; // path -> writes in flight
+function hasBusy(w) { return w.type === "doc" ? busy[w.key] > 0 : Object.keys(busy).some((k) => busy[k] > 0 && k.slice(0, k.lastIndexOf("/")) === w.key); }
 async function run(w) {
+  if (hasBusy(w)) return; // our own write is still in flight; we refresh after it lands
   try {
     if (w.type === "doc") {
       const { data, error } = await sb.from("docs").select("data").eq("household_id", S.hh).eq("path", w.key).maybeSingle();
@@ -67,17 +76,34 @@ async function run(w) {
   } catch (e) { console.warn("load", w.key, e); }
 }
 function notify(path) {
+  if (path === "*") { watchers.forEach((w) => { clearTimeout(w.t); w.t = setTimeout(() => run(w), 150); }); return; }
   const parent = path.slice(0, path.lastIndexOf("/"));
   watchers.forEach((w) => { if ((w.type === "doc" && w.key === path) || (w.type === "col" && w.key === parent)) { clearTimeout(w.t); w.t = setTimeout(() => run(w), 150); } });
 }
 const queues = {};
-function save(path, data) {
-  queues[path] = (queues[path] || Promise.resolve()).then(() => DB.set(path, data)).catch((e) => { console.warn(e); toast("Opslaan lukte niet. Check je verbinding."); });
+function enqueue(path, job, fail) {
+  busy[path] = (busy[path] || 0) + 1;
+  queues[path] = (queues[path] || Promise.resolve()).then(job).catch((e) => { console.warn(e); toast(fail); })
+    .finally(() => { if (--busy[path] <= 0) { delete busy[path]; notify(path); } });
   return queues[path];
 }
-function remove(path) { return (queues[path] = (queues[path] || Promise.resolve()).then(() => DB.del(path)).catch(() => toast("Verwijderen lukte niet."))); }
+function save(path, data) { return enqueue(path, () => DB.set(path, data), "Opslaan lukte niet. Check je verbinding."); }
+function remove(path) { return enqueue(path, () => DB.del(path), "Verwijderen lukte niet."); }
+// Shared menu: apply a change to the freshest copy on the server, so two phones don't overwrite each other's ticks.
+const itemKey = (x) => x.id || x.t;
+const emptyMenu = () => ({ days: {}, shopping: [] });
+function mutateMenu(fn) {
+  const local = structuredClone(S.menu || emptyMenu()); local.shopping = local.shopping || []; fn(local); S.menu = local; menuChanged();
+  return enqueue("shared/menu", async () => {
+    const { data, error } = await sb.from("docs").select("data").eq("household_id", S.hh).eq("path", "shared/menu").maybeSingle(); if (error) throw error;
+    const base = structuredClone((data && data.data) || emptyMenu()); base.shopping = base.shopping || []; fn(base);
+    await DB.set("shared/menu", base); S.menu = base;
+  }, "Opslaan lukte niet. Check je verbinding.");
+}
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 14);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.ready) watchers.forEach(run); });
+// keep typed text when a view is rebuilt by a data update
+const KEEP = ["shopIn", "chatIn"]; let kept = {};
 
 /* ---------------- render scheduling ---------------- */
 let pending = false;
@@ -119,13 +145,13 @@ function authView(msg) {
         const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error;
       }
     } catch (err) {
-      const m = String(err.message || "");
+      const m = String(err.message || ""); $("#a_err").classList.remove("okmsg");
       $("#a_err").textContent = /Invalid login/i.test(m) ? "E-mail of wachtwoord klopt niet." : /not confirmed/i.test(m) ? "Bevestig eerst je account via de mail." : /already registered/i.test(m) ? "Dit e-mailadres heeft al een account. Log in." : "Dat lukte niet: " + m;
     } finally { const b = $("#a_btn"); if (b) b.disabled = false; }
   };
   const f = $("#a_forgot"); if (f) f.onclick = async () => {
     const email = $("#a_email").value.trim(); if (!email) { $("#a_err").textContent = "Vul eerst je e-mail in."; return; }
-    await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); $("#a_err").textContent = "Mail verstuurd, als dit adres bekend is.";
+    await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); $("#a_err").textContent = "Mail verstuurd, als dit adres bekend is."; $("#a_err").classList.add("okmsg");
   };
 }
 function joinView(msg) {
@@ -165,7 +191,8 @@ async function boot() {
   S.hh = m.household_id; S.slot = m.slot;
   watchers.clear();
   if (channel) sb.removeChannel(channel);
-  channel = sb.channel("docs-" + S.hh).on("postgres_changes", { event: "*", schema: "public", table: "docs", filter: "household_id=eq." + S.hh }, (p) => { const path = (p.new && p.new.path) || (p.old && p.old.path); if (path) notify(path); }).subscribe();
+  channel = sb.channel("docs-" + S.hh).on("postgres_changes", { event: "*", schema: "public", table: "docs", filter: "household_id=eq." + S.hh }, (p) => { const path = (p.new && p.new.path) || (p.old && p.old.path); if (path) notify(path); })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "docs" }, () => notify("*")).subscribe();
   const s = S.slot;
   let loaded = 0; const need = 3; const mark = () => { if (++loaded >= need && !S.ready) { S.ready = true; render(); } };
   SLOTS.forEach((x) => DB.watch("doc", "p/" + x, (d) => { S.profiles[x] = d; if (x === s) mark(); else if (x !== s && loaded === 0) {} if (S.ready) soon(); }));
@@ -178,7 +205,7 @@ async function boot() {
   DB.watch("doc", "shared/menu", (d) => { S.menu = d; if (S.ready) soon(); });
   DB.watch("doc", "shared/picnic", (d) => { S.picnic = d; });
 }
-sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !S.ready) boot(); if (ev === "SIGNED_OUT") { S.ready = false; watchers.clear(); authView(); } if (ev === "PASSWORD_RECOVERY") passwordReset(); });
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !S.ready) boot(); if (ev === "SIGNED_OUT") { S.ready = false; watchers.clear(); if (channel) { sb.removeChannel(channel); channel = null; } Object.assign(S, { user: null, hh: null, slot: null, profiles: {}, latest: {}, w: [], t: [], c: {}, h: {}, chat: [], menu: null, picnic: null }); closeSheet(); authView(); } if (ev === "PASSWORD_RECOVERY") passwordReset(); });
 function passwordReset() {
   openSheet(`<h2>Nieuw wachtwoord</h2><form id="pwf"><label class="f" for="np">Wachtwoord (min. 8)</label><input id="np" type="password" minlength="8" required><p style="margin-top:14px"><button class="btn block">Opslaan</button></p></form>`, (el) => {
     $("#pwf", el).onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: $("#np", el).value }); toast(error ? "Dat lukte niet." : "Wachtwoord opgeslagen"); if (!error) closeSheet(); };
@@ -192,8 +219,8 @@ const lastW = () => (S.w.length ? S.w[S.w.length - 1] : null);
 const WK = () => Math.max(1, Math.floor(dBetween((P() && P().startDate) || today(), today()) / 7) + 1);
 const plankSecs = () => Math.min(90, 30 + 10 * (WK() - 1));
 const stepsToday = () => { const h = S.h[today()], c = S.c[today()] || {}; return Math.max((h && h.steps) || 0, c.steps || 0) || null; };
-function checkItems() {
-  const p = P(); const wd = WD[new Date().getDay()]; const pl = ((p.plan && p.plan[wd]) || "").toLowerCase();
+function checkItems(d) {
+  const p = P(); const wd = WD[(d ? new Date(d + "T12:00:00") : new Date()).getDay()]; const pl = ((p.plan && p.plan[wd]) || "").toLowerCase();
   const it = [{ k: "weigh", t: "Gewogen", s: "'s Ochtends, nuchter" }, { k: "prot", t: "Eiwit gehaald", s: `${p.protein || "–"} gram` }, { k: "kcal", t: "Binnen je calorieën", s: `${fmt0(p.kcal)} kcal` }, { k: "move", t: "Getraind of flink bewogen" }];
   if (p.goal === "sixpack") it.push({ k: "plankAM", t: "Plank ochtend", s: `${plankSecs()} sec` }, { k: "plankPM", t: "Plank avond", s: `${plankSecs()} sec` });
   if (pl.includes("core")) it.push({ k: "core", t: "Core 12 minuten" });
@@ -202,7 +229,7 @@ function checkItems() {
   return it;
 }
 function dayScore(d) {
-  const c = S.c[d] || {}; const ks = checkItems().map((i) => i.k); let done = ks.filter((k) => c[k]).length, tot = ks.length + 1;
+  const c = S.c[d] || {}; const ks = checkItems(d).map((i) => i.k); let done = ks.filter((k) => c[k]).length, tot = ks.length + 1;
   const steps = d === today() ? stepsToday() : Math.max((S.h[d] && S.h[d].steps) || 0, c.steps || 0);
   if (steps && steps >= ((P() && P().steps) || 8000)) done++;
   return { done, tot, pct: done / tot };
@@ -232,12 +259,14 @@ function header(title, sub) {
 }
 function draw() {
   if (!S.ready) return;
-  if (!P()) { intakeView(); return; }
+  if (!P()) { if (!$("#inf")) intakeView(); return; }
+  KEEP.forEach((id) => { const el = document.getElementById(id); if (el) kept[id] = el.value; });
   drawTabbar();
   $("#root").onclick = null;
   const v = { vandaag: viewToday, train: viewTrain, voortgang: viewProgress, menu: viewMenu, coach: viewCoach }[S.tab] || viewToday;
   v();
   const a = $("#avatarBtn"); if (a) a.onclick = profileSheet;
+  KEEP.forEach((id) => { const el = document.getElementById(id); if (el && kept[id]) el.value = kept[id]; });
 }
 function renderLite() { // in-place refresh of small parts without rebuilding the view
   if (S.tab === "vandaag" && $("#checks")) { $("#checks").innerHTML = checksHTML(); paintRing(); }
@@ -289,7 +318,7 @@ function viewToday() {
     <div class="grid2">${SLOTS.map(duoCard).join("")}</div>
   </main>`;
   paintRing();
-  $("#checks").onclick = (e) => { const r = e.target.closest(".check[data-k]"); if (!r) return; const k = r.dataset.k; const on = !(S.c[today()] || {})[k]; if (navigator.vibrate) navigator.vibrate(8); saveCheck(k, on); if (on && k === "weigh" && !S.w.find((x) => x.date === today())) weighSheet(); };
+  $("#checks").onclick = (e) => { const r = e.target.closest(".check[data-k]"); if (!r) return; const k = r.dataset.k; const on = !(S.c[today()] || {})[k]; if (navigator.vibrate) navigator.vibrate(8); if (on && k === "weigh" && !S.w.find((x) => x.date === today())) { weighSheet(); return; } saveCheck(k, on); };
   $("#checks").onkeydown = (e) => { if ((e.key === " " || e.key === "Enter") && e.target.dataset.k) { e.preventDefault(); e.target.click(); } };
   $("#checks").addEventListener("change", (e) => { if (e.target.id === "stepsIn") { saveCheck("steps", num(e.target.value)); } });
   $("#sosBtn").onclick = sosSheet;
@@ -412,16 +441,17 @@ function viewMenu() {
     <div class="section-title"><h2>Boodschappen</h2><span class="tiny mute num">${list.filter((x) => !x.done).length} open${total ? " · ± " + euro(total) : ""}</span></div>
     <div class="card">
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
-      <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-i="${i}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${i}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
+      <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
       <div class="grid2" style="margin-top:12px"><button class="btn dark" id="ahList">Naar AH-lijstje</button><button class="btn dark" id="ahCart">In AH-mandje</button></div>
       <div class="grid2" style="margin-top:8px"><button class="btn lime" id="copyShop">Kopieer lijst</button><button class="btn ghost" id="clearDone">Afgevinkt weg</button></div>
       <p class="tiny mute" style="margin-top:10px">Tik op "AH €" om de goedkoopste variant te kiezen. "Naar AH-lijstje" zet alles op Mijn lijstje in de AH-app; het mandje werkt alleen met gekozen producten.</p>
     </div>
   </main>`;
   $("#root").querySelectorAll(".mday").forEach((b) => (b.onclick = () => dayMenuSheet(b.dataset.day)));
-  $("#shopList").onclick = (e) => { const pb = e.target.closest("[data-p]"); if (pb) { productSheet(+pb.dataset.p); return; } const r = e.target.closest("[data-i]"); if (!r) return; const mm = structuredClone(S.menu); mm.shopping[+r.dataset.i].done = !mm.shopping[+r.dataset.i].done; if (navigator.vibrate) navigator.vibrate(8); saveMenu(mm); };
-  $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = (mm.shopping || []).concat([{ t: v, done: false }]); $("#shopIn").value = ""; $("#shopIn").blur(); saveMenu(mm); };
-  $("#clearDone").onclick = () => { if (!S.menu) return; const mm = structuredClone(S.menu); mm.shopping = (mm.shopping || []).filter((x) => !x.done); saveMenu(mm); toast("Opgeruimd"); };
+  $("#shopList").onclick = (e) => { const pb = e.target.closest("[data-p]"); if (pb) { productSheet(pb.dataset.p); return; } const r = e.target.closest("[data-id]"); if (!r) return; const k = r.dataset.id; const cur = ((S.menu && S.menu.shopping) || []).find((x) => itemKey(x) === k); if (!cur) return; const on = !cur.done; if (navigator.vibrate) navigator.vibrate(8); mutateMenu((m) => { const x = m.shopping.find((y) => itemKey(y) === k); if (x) x.done = on; }); };
+  $("#shopList").onkeydown = (e) => { if ((e.key === " " || e.key === "Enter") && e.target.matches("[data-id]")) { e.preventDefault(); e.target.click(); } };
+  $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const item = { id: newId(), t: v, done: false }; $("#shopIn").value = ""; kept.shopIn = ""; $("#shopIn").blur(); mutateMenu((m) => { m.shopping.push(item); }); };
+  $("#clearDone").onclick = () => { if (!S.menu) return; const gone = new Set((S.menu.shopping || []).filter((x) => x.done).map(itemKey)); mutateMenu((m) => { m.shopping = m.shopping.filter((x) => !gone.has(itemKey(x))); }); toast("Opgeruimd"); };
   const toAH = async (action, btn) => {
     const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
@@ -435,13 +465,16 @@ function viewMenu() {
   $("#ahCart").onclick = (e) => toAH("tocart", e.currentTarget);
   $("#copyShop").onclick = async () => { const txt = list.filter((x) => !x.done).map((x) => "- " + x.t).join("\n"); try { await navigator.clipboard.writeText(txt); toast("Lijst gekopieerd"); } catch (e) { toast("Kopiëren lukte niet"); } };
 }
-function saveMenu(mm) { S.menu = mm; save("shared/menu", mm); if (S.tab === "menu" && !$("#sheet").classList.contains("open")) draw(); else pending = true; }
+function menuChanged() { if (S.tab === "menu" && !$("#sheet").classList.contains("open")) draw(); else pending = true; }
+function saveMenu(mm) { S.menu = mm; save("shared/menu", mm); menuChanged(); }
 function dayMenuSheet(k) { const x = (S.menu && S.menu.days && S.menu.days[k]) || {}; if (x.recipeId) recipeSheet(k, x.recipeId); else recipeSearchSheet(k, x.meal || ""); }
 const DAYNAME = { ma: "maandag", di: "dinsdag", wo: "woensdag", do: "donderdag", vr: "vrijdag", za: "zaterdag", zo: "zondag" };
 async function recipeSheet(k, id) {
   openSheet(`<div class="skeleton" style="height:200px"></div><div class="skeleton" style="height:22px;margin-top:14px;width:70%"></div><div class="skeleton" style="height:140px;margin-top:14px"></div>`);
-  let r; try { r = await getRecipe(id); } catch (e) { $("#sheetBody").innerHTML = `<h2>Recept laden lukte niet</h2><p class="mute small">Albert Heijn reageert even niet. Probeer het zo opnieuw.</p>`; return; }
-  const x = (S.menu.days && S.menu.days[k]) || {};
+  const g = sheetGen;
+  let r; try { r = await getRecipe(id); } catch (e) { if (!sheetLive(g)) return; $("#sheetBody").innerHTML = `<h2>Recept laden lukte niet</h2><p class="mute small">Albert Heijn reageert even niet. Probeer het zo opnieuw.</p>`; return; }
+  if (!sheetLive(g)) return;
+  const x = (S.menu && S.menu.days && S.menu.days[k]) || {};
   $("#sheetBody").innerHTML = `${r.image ? `<img class="rhero" src="${esc(r.image)}" alt="">` : ""}
     <div class="tiny mute" style="margin-top:12px;text-transform:capitalize">${esc(DAYNAME[k] || "")}</div><h2 style="margin-top:2px">${esc(r.title)}</h2>
     <div class="row tiny" style="margin:8px 0 4px;gap:8px">${r.cookTime ? `<span class="badge">${esc(r.cookTime)} min</span>` : ""}${x.kcal ? `<span class="badge">${fmt0(x.kcal)} kcal p.p.</span>` : ""}${x.protein ? `<span class="badge">${fmt0(x.protein)} g eiwit p.p.</span>` : ""}</div>
@@ -454,10 +487,10 @@ async function recipeSheet(k, id) {
     <div class="stack" style="margin-top:16px;gap:10px"><button class="btn block" id="toList">Ingrediënten op boodschappenlijst</button><button class="btn ghost block" id="other">Ander recept kiezen</button></div>
     <p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>`;
   $("#toList").onclick = () => {
-    const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = mm.shopping || [];
-    const have = new Set(mm.shopping.map((s) => s.t.toLowerCase())); let n = 0;
-    r.ingredients.forEach((i) => { if (!i.name || /kraanwater|^water$/i.test(i.name)) return; const t = `${i.name} (${fmtQ(i.quantity)} ${i.unit || ""})`.replace(/\s+\)/, ")"); if (!have.has(t.toLowerCase())) { mm.shopping.push({ t, q: i.name, done: false }); n++; } });
-    saveMenu(mm); toast(n ? `${n} ingrediënten toegevoegd` : "Staat al op de lijst");
+    const have = new Set(((S.menu && S.menu.shopping) || []).map((s) => s.t.toLowerCase())); const add = [];
+    r.ingredients.forEach((i) => { if (!i.name || /kraanwater|^water$/i.test(i.name)) return; const t = `${i.name} (${fmtQ(i.quantity)} ${i.unit || ""})`.replace(/\s+\)/, ")"); if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: i.name, done: false }); } });
+    if (add.length) mutateMenu((m) => { const h = new Set(m.shopping.map((s) => s.t.toLowerCase())); add.forEach((a) => { if (!h.has(a.t.toLowerCase())) m.shopping.push(a); }); });
+    toast(add.length ? `${add.length} ingrediënten toegevoegd` : "Staat al op de lijst");
   };
   $("#other").onclick = () => recipeSearchSheet(k, x.meal || r.title);
 }
@@ -467,29 +500,30 @@ function recipeSearchSheet(k, q) {
   <div class="chips" style="margin-top:8px">${["kip eiwitrijk", "snel 20 minuten", "ovenschotel kinderen", "pasta mager", "vis airfryer"].map((c) => `<button type="button" data-q="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <div id="rsR" class="stack" style="gap:10px;margin-top:6px"></div>`, (el) => {
     const run = async (qq) => {
-      const box = $("#rsR", el); if (!qq) { box.innerHTML = ""; return; } box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
+      const g = sheetGen; const box = $("#rsR", el); if (!qq) { box.innerHTML = ""; return; } box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
       try { const clean = qq.replace(/\(.*?\)/g, " ").split(/[:,]/)[0].replace(/['"’]/g, "").replace(/\s+/g, " ").trim(); const words = clean.split(" ").filter((w) => w.length > 2 && !/^(met|van|uit|en|de|het|een)$/i.test(w));
         const tries = [clean, words.slice(0, 3).join(" "), words.slice(0, 2).join(" "), words[0] || clean].filter((v, i, a) => v && a.indexOf(v) === i);
         let d = null; for (const t of tries) { d = searchCache[t] || (searchCache[t] = await ahCall({ action: "recipes", q: t, size: 12 })); if (d.recipes.length) break; }
+        if (!sheetLive(g)) return;
         box.innerHTML = d.recipes.map((r, i) => `<button class="rres" data-n="${i}">${r.image ? `<img class="thumb" src="${esc(r.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(r.title)}</span><span class="tiny mute">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit` : "Allerhande"}</span></span>${CHEV}</button>`).join("") || '<p class="mute small">Niets gevonden. Probeer een ander woord.</p>';
-        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const r = d.recipes[+b.dataset.n]; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.days = mm.days || {};
-          mm.days[k] = { meal: r.title, recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein, tip: "" }; saveMenu(mm); toast("Recept gekozen"); recipeSheet(k, r.id); };
-      } catch (e) { box.innerHTML = '<p class="err">Zoeken lukte niet. Probeer het zo opnieuw.</p>'; }
+        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const r = d.recipes[+b.dataset.n];
+          const day = { meal: r.title, recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein, tip: "" }; mutateMenu((m) => { m.days = m.days || {}; m.days[k] = day; }); toast("Recept gekozen"); recipeSheet(k, r.id); };
+      } catch (e) { if (sheetLive(g)) box.innerHTML = '<p class="err">Zoeken lukte niet. Probeer het zo opnieuw.</p>'; }
     };
     $("#rsF", el).onsubmit = (e) => { e.preventDefault(); $("#rsQ", el).blur(); run($("#rsQ", el).value.trim()); };
     el.querySelector(".chips").onclick = (e) => { const c = e.target.dataset.q; if (c) { $("#rsQ", el).value = c; run(c); } };
     run(q);
   });
 }
-function productSheet(i) {
-  const it = S.menu.shopping[i]; const q = (it.q || it.t).replace(/\(.*?\)/g, "").replace(/€.*$/, "").replace(/\b\d+([.,]\d+)?\s*(kg|g|gram|l|liter|ml|stuks?|x)\b/gi, "").replace(/\s+/g, " ").trim();
+function productSheet(key) {
+  const it = ((S.menu && S.menu.shopping) || []).find((x) => itemKey(x) === key); if (!it) return; const q = (it.q || it.t).replace(/\(.*?\)/g, "").replace(/€.*$/, "").replace(/\b\d+([.,]\d+)?\s*(kg|g|gram|l|liter|ml|stuks?|x)\b/gi, "").replace(/\s+/g, " ").trim();
   openSheet(`<h2>Goedkoopst bij AH</h2><p class="small mute">Gesorteerd op prijs per kilo of liter. Bonus staat erbij.</p>
   <form class="row" id="psF" style="margin-top:10px"><input class="grow" id="psQ" value="${esc(q)}"><button class="btn sm">Zoek</button></form><div id="psR" class="stack" style="gap:8px;margin-top:10px"></div>`, (el) => {
-    const run = async (qq) => { const box = $("#psR", el); box.innerHTML = '<div class="skeleton" style="height:64px"></div><div class="skeleton" style="height:64px"></div>';
-      try { const d = await ahCall({ action: "products", q: qq, size: 20, sort: "price" });
+    const run = async (qq) => { const g = sheetGen; const box = $("#psR", el); box.innerHTML = '<div class="skeleton" style="height:64px"></div><div class="skeleton" style="height:64px"></div>';
+      try { const d = await ahCall({ action: "products", q: qq, size: 20, sort: "price" }); if (!sheetLive(g)) return;
         box.innerHTML = d.products.slice(0, 12).map((p, n) => `<button class="prow" data-n="${n}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : "<span></span>"}<span class="mtxt"><span class="mt">${esc(p.title)}</span><span class="tiny mute">${esc(p.size || "")}${p.perUnit ? " · " + euro(p.perUnit) + "/" + esc(p.perUnitLabel) : ""}</span>${p.bonus ? `<span class="bonus">${esc(p.bonusText || "Bonus")}</span>` : ""}</span><span class="pprice num">${p.was ? `<s class="tiny mute">${euro(p.was)}</s>` : ""}${euro(p.now)}</span></button>`).join("") || '<p class="mute small">Niets gevonden.</p>';
-        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const p = d.products[+b.dataset.n]; const mm = structuredClone(S.menu); mm.shopping[i] = { t: `${p.title} ${p.size || ""}`.trim(), q: qq, productId: p.id, price: p.now, bonus: p.bonus, done: false }; saveMenu(mm); closeSheet(); toast("Product gekozen"); };
-      } catch (e) { box.innerHTML = '<p class="err">AH reageert even niet. Probeer het zo opnieuw.</p>'; } };
+        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const p = d.products[+b.dataset.n]; const nu = { id: it.id || newId(), t: `${p.title} ${p.size || ""}`.trim(), q: qq, productId: p.id, price: p.now, bonus: p.bonus, done: false }; closeSheet(); mutateMenu((m) => { const n = m.shopping.findIndex((x) => itemKey(x) === key); if (n >= 0) m.shopping[n] = nu; else m.shopping.push(nu); }); toast("Product gekozen"); };
+      } catch (e) { if (sheetLive(g)) box.innerHTML = '<p class="err">AH reageert even niet. Probeer het zo opnieuw.</p>'; } };
     $("#psF", el).onsubmit = (e) => { e.preventDefault(); $("#psQ", el).blur(); run($("#psQ", el).value.trim()); }; run(q);
   });
 }
@@ -625,7 +659,7 @@ function viewTrain() {
   const c = coreTiming(), pp = pushPhase();
   $("#root").innerHTML = header("Training", "Week " + WK() + " · bouwt vanzelf op") + `
   <main class="pad view">
-    <section class="tw-hero" data-start="core">
+    <section class="tw-hero" data-start="core" role="button" tabindex="0">
       ${figImg("deadbug", 680, 600, "tw-img")}
       <div class="tw-shade"></div>
       <div class="tw-body"><span class="tw-tag">Workout van vandaag</span><h2>Core 12</h2>
@@ -633,8 +667,8 @@ function viewTrain() {
         <span class="btn tw-start">Start workout</span></div>
     </section>
     <div class="grid2" style="margin-top:12px">
-      <section class="tw-tile" data-start="plank">${figImg("plank", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Plank</h3><span>${plankSecs()} sec · 2× per dag</span></div></section>
-      <section class="tw-tile" data-start="push">${figImg("pushup", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Opdrukschool</h3><span>${esc(pp.r)}</span></div></section>
+      <section class="tw-tile" data-start="plank" role="button" tabindex="0">${figImg("plank", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Plank</h3><span>${plankSecs()} sec · 2× per dag</span></div></section>
+      <section class="tw-tile" data-start="push" role="button" tabindex="0">${figImg("pushup", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Opdrukschool</h3><span>${esc(pp.r)}</span></div></section>
     </div>
     <div class="section-title"><h2>Oefeningen</h2><span class="tiny mute">Tik voor uitleg</span></div>
     <div class="exgrid">${Object.keys(EX).map((k) => `<button class="extile" data-ex="${k}">${figImg(k, 360, 230, "ex-img")}<span class="ex-n">${esc(EX[k].n)}</span><span class="ex-m">${esc(MUS[MUSDATA[k][0][0]])}</span></button>`).join("")}</div>
@@ -799,7 +833,7 @@ async function runTool(name, i) {
   if (name === "search_recipes") { try { const d = await ahCall({ action: "recipes", q: String(i.query || ""), size: 8 }); d.recipes.forEach((r) => (toolRecipes[r.id] = r)); return { recipes: d.recipes.map((r) => ({ id: r.id, title: r.title, kcal: r.nutrition && r.nutrition.kcal, eiwit: r.nutrition && r.nutrition.protein })) }; } catch (e) { return { error: "Allerhande niet bereikbaar" }; } }
   if (name === "find_products") { try { const d = await ahCall({ action: "products", q: String(i.query || ""), size: 15, sort: "price" }); return { products: d.products.slice(0, 5).map((x) => ({ titel: x.title, inhoud: x.size, prijs: x.now, perKg: x.perUnit, bonus: x.bonusText })) }; } catch (e) { return { error: "AH niet bereikbaar" }; } }
   if (name === "set_week_menu") { const days = {}; for (const k of WEEK) { const x = i.days && i.days[k]; if (!x) continue; const rid = Number(x.recipeId); const r = toolRecipes[rid]; days[k] = { meal: String((r && r.title) || x.meal || "").slice(0, 160), tip: String(x.tip || "").slice(0, 200) }; if (r) Object.assign(days[k], { recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein }); else if (Number.isInteger(rid) && rid > 0) days[k].recipeId = rid; }
-    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ t: String(t).slice(0, 80), done: false })) : (S.menu && S.menu.shopping) || []; S.menu = { days, shopping, updated: today() }; save("shared/menu", S.menu); return { ok: true, label: "Weekmenu aangepast" }; }
+    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ id: newId(), t: String(t).slice(0, 80), done: false })) : (S.menu && S.menu.shopping) || []; S.menu = { days, shopping, updated: today() }; save("shared/menu", S.menu); return { ok: true, label: "Weekmenu aangepast" }; }
   return { error: "onbekende tool" };
 }
 async function ask(q) {
@@ -824,11 +858,13 @@ async function ask(q) {
   } catch (e) {
     const m = String(e.message);
     $("#chatMsg").textContent = m === "no_key" ? "De coach is nog niet ingesteld: de gratis Groq-sleutel ontbreekt op de server." : m === "rate_limited" ? "Even te veel vragen. Probeer het over een minuutje opnieuw." : m === "not_member" ? "Je account hoort nog niet bij een gezin." : "De coach reageert even niet. Probeer het zo opnieuw.";
-    S.chat.pop();
+    while (S.chat.length && S.chat[S.chat.length - 1].role === "tool") S.chat.pop();
+    const last = S.chat[S.chat.length - 1]; if (last && last.role === "user" && last.content === q) { S.chat.pop(); const ci = $("#chatIn"); if (ci) ci.value = q; }
   } finally {
     coachBusy = false; S.chat = S.chat.slice(-40); renderChat(); save("chat/" + S.slot, { turns: S.chat }); window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   }
 }
+document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("section[data-start]")) { e.preventDefault(); e.target.click(); } });
 document.addEventListener("click", (e) => {
   const st = e.target.closest("[data-start]"); if (st) { startSession(st.dataset.start); return; }
   const a = e.target.closest("[data-ask]"); if (a) { S.tab = "coach"; draw(); ask(PROMPTS[a.dataset.ask] || a.dataset.ask); }
@@ -843,7 +879,7 @@ async function profileSheet() {
     <div class="grid2"><div><label class="f" for="p_goal">Doel</label><select id="p_goal"><option value="afvallen">Afvallen</option><option value="sixpack">Sixpack / strak</option><option value="fitter">Fitter worden</option></select></div><div><label class="f" for="p_date">Doeldatum</label><input id="p_date" type="date"></div></div>
     <div class="grid2"><div><label class="f" for="p_start">Startgewicht</label><input id="p_start" type="number" step="0.1"></div><div><label class="f" for="p_gw">Streefgewicht</label><input id="p_gw" type="number" step="0.1"></div></div>
     <div class="grid3"><div><label class="f" for="p_kcal">kcal</label><input id="p_kcal" type="number"></div><div><label class="f" for="p_prot">Eiwit (g)</label><input id="p_prot" type="number"></div><div><label class="f" for="p_steps">Stappen</label><input id="p_steps" type="number"></div></div>
-    <label class="f" for="p_share">Partner ziet van mij</label><select id="p_share"><option value="pct">Alleen percentage</option><option value="all">Ook mijn gewicht</option></select>
+    <label class="f" for="p_share">Wat de app je partner laat zien</label><select id="p_share"><option value="pct">Percentage tonen, gewicht verbergen</option><option value="all">Ook mijn gewicht tonen</option></select>
     <label class="f" for="p_notes">Afspraken met jezelf</label><textarea id="p_notes" rows="4"></textarea>
     <div class="section-title"><h3>Weekschema training</h3></div>
     ${WEEK.map((k) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><b style="width:30px;text-transform:capitalize">${k}</b><input id="plan_${k}" aria-label="Training ${k}"></div>`).join("")}
@@ -871,7 +907,7 @@ async function profileSheet() {
     sb.from("households").select("invite_code").maybeSingle().then(({ data }) => { const f = $("#fam", el); if (!f) return; const other = SLOTS.find((x) => x !== S.slot); f.innerHTML = `Gezinscode: <b class="num">${esc((data && data.invite_code) || "–")}</b><p class="mute" style="margin-top:4px">${esc(nameOf(other))} maakt een eigen account en vult deze code in bij "Wie ben jij?".</p>`; });
   });
 }
-document.addEventListener("click", (e) => { const b = e.target.closest(".pc-add"); if (!b || b.disabled) return; const mm = structuredClone(S.menu || { days: {}, shopping: [] }); mm.shopping = (mm.shopping || []).concat([{ t: b.dataset.t, done: false }]); S.menu = mm; save("shared/menu", mm); b.disabled = true; toast("Op de lijst gezet"); });
+document.addEventListener("click", (e) => { const b = e.target.closest(".pc-add"); if (!b || b.disabled) return; const item = { id: newId(), t: b.dataset.t, done: false }; mutateMenu((m) => { m.shopping.push(item); }); b.disabled = true; toast("Op de lijst gezet"); });
 function picnicSummary(d) { return `<p class="tiny mute" style="margin-top:8px">Bijgewerkt ${esc(d.updated || "")} · ${(d.deliveries || []).length} bezorgingen</p><div class="chips" style="flex-wrap:wrap">${(d.top || []).slice(0, 12).map((x) => `<button type="button" class="pc-add" data-t="${esc(x.name)}">+ ${esc(x.name)}</button>`).join("")}</div><p class="tiny mute">Tik op een product om het op de boodschappenlijst te zetten.</p>`; }
 async function picnicCall(body) { const { data, error } = await sb.functions.invoke("picnic", { body }); if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); } return data; }
 async function picnicFlow(box) {
@@ -906,7 +942,7 @@ function intakeView() {
   <div class="grid3"><div><label class="f" for="i_sex">Geslacht</label><select id="i_sex"><option value="v">Vrouw</option><option value="m">Man</option></select></div><div><label class="f" for="i_age">Leeftijd</label><input id="i_age" type="number" required></div><div><label class="f" for="i_h">Lengte</label><input id="i_h" type="number" placeholder="cm" required></div></div>
   <div class="grid2"><div><label class="f" for="i_w">Gewicht nu</label><input id="i_w" type="number" step="0.1" required></div><div><label class="f" for="i_gw">Streefgewicht</label><input id="i_gw" type="number" step="0.1" required></div></div>
   <div class="grid2"><div><label class="f" for="i_goal">Doel</label><select id="i_goal"><option value="afvallen">Afvallen</option><option value="sixpack">Sixpack</option><option value="fitter">Fitter</option></select></div><div><label class="f" for="i_date">Wanneer</label><input id="i_date" type="date" value="2027-04-30" required></div></div>
-  <label class="f" for="i_share">Wat mag je partner zien?</label><select id="i_share"><option value="pct">Alleen percentage</option><option value="all">Ook mijn gewicht</option></select>
+  <label class="f" for="i_share">Wat mag je partner zien?</label><select id="i_share"><option value="pct">Percentage tonen, gewicht verbergen</option><option value="all">Ook mijn gewicht tonen</option></select>
   <p style="margin-top:18px"><button class="btn block">Starten</button></p></form></div>`;
   $("#inf").onsubmit = (e) => { e.preventDefault(); const sex = $("#i_sex").value, age = num($("#i_age").value), h = num($("#i_h").value), w = num($("#i_w").value), goal = $("#i_goal").value; const t = calcTargets(sex, age, h, w, goal);
     const prof = { name: $("#i_name").value.trim(), sex, age, height: h, goal, startWeight: w, goalWeight: num($("#i_gw").value), startDate: today(), goalDate: $("#i_date").value, kcal: t.kcal, protein: t.protein, steps: t.steps, share: $("#i_share").value, notes: "Elke ochtend wegen, nuchter.\nEiwit bij elke maaltijd.\nWat niet in huis is, eet je niet.", plan: { ma: "", di: "", wo: "", do: "", vr: "", za: "", zo: "" } };
