@@ -694,7 +694,7 @@ async function weekShopSheet(key, off) {
   openSheet(`<h2>Boodschappen ${off === 1 ? "volgende week" : "deze week"}</h2><p class="small mute">Ingrediënten ophalen uit ${ids.length} recepten…</p><div class="skeleton" style="height:160px;margin-top:12px"></div>`);
   const g = sheetGen; const agg = new Map();
   const results = await Promise.allSettled(ids.map((id) => getRecipe(id)));
-  results.forEach((r) => { if (r.status !== "fulfilled") return; (r.value.ingredients || []).forEach((i) => { if (!i.name || /kraanwater|^water$|zout en peper|^zout$|^peper$/i.test(i.name)) return; const nm = plainName(i.name); const k = nm.toLowerCase() + "|" + (i.unit || ""); const x = agg.get(k) || { name: nm, unit: i.unit || "", q: 0, n: 0 }; x.q += Number(i.quantity) || 0; x.n++; agg.set(k, x); }); });
+  results.forEach((r) => { if (r.status !== "fulfilled") return; const f = PERS() / (r.value.servings || 4); (r.value.ingredients || []).forEach((i) => { if (i.quantity != null) i = { ...i, quantity: scaleQ(i.quantity, i.unit, f) }; if (!i.name || /kraanwater|^water$|zout en peper|^zout$|^peper$/i.test(i.name)) return; const nm = plainName(i.name); const k = nm.toLowerCase() + "|" + (i.unit || ""); const x = agg.get(k) || { name: nm, unit: i.unit || "", q: 0, n: 0 }; x.q += Number(i.quantity) || 0; x.n++; agg.set(k, x); }); });
   if (!sheetLive(g)) return;
   const failed = results.filter((r) => r.status !== "fulfilled").length;
   const ing = [...agg.values()].sort((a, b) => a.name.localeCompare(b.name, "nl")).map((x) => ({ t: `${x.name}${x.q ? ` (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : ""}`, q: x.name }));
@@ -729,7 +729,7 @@ function viewMenu() {
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
       <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
       <button class="btn block" id="weekShop" style="margin-top:12px">Maak boodschappenlijst voor ${off === 0 ? "deze week" : off === 1 ? "volgende week" : "deze week in beeld"}</button>
-      <p class="tiny mute" style="margin-top:6px">Alle ingrediënten van de 7 avondmaaltijden, samengevoegd, plus de vaste basis voor ontbijt, lunch en tussendoor.</p>
+      <p class="tiny mute" style="margin-top:6px">Alle ingrediënten van de 7 avondmaaltijden voor ${PERS()} personen, samengevoegd, plus de vaste basis voor ontbijt, lunch en tussendoor.</p>
       ${list.some((x) => !x.done && !x.productId) ? `<button class="btn ghost block" id="cheapAll" style="margin-top:8px">Kies overal de goedkoopste AH-variant</button>` : ""}
       <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
     </div>
@@ -788,28 +788,44 @@ function menuChanged() { if (S.tab === "menu" && !$("#sheet").classList.contains
 function saveMenu(mm) { S.menu = mm; save("shared/menu", mm); menuChanged(); }
 function dayMenuSheet(k, key = weekKey(0)) { const x = daysOf(key)[k] || {}; if (x.recipeId) recipeSheet(k, x.recipeId, key); else recipeSearchSheet(k, x.meal || "", key); }
 const DAYNAME = { ma: "maandag", di: "dinsdag", wo: "woensdag", do: "donderdag", vr: "vrijdag", za: "zaterdag", zo: "zondag" };
+// Portions: the family eats 4 adult portions; recipes from Allerhande are scaled to that.
+const PERS = () => { try { return +localStorage.getItem("fit-pers") || 4; } catch (e) { return 4; } };
+function scaleQ(q, unit, f) {
+  if (q == null || !isFinite(q)) return q; const v = q * f; const u = String(unit || "").toLowerCase();
+  if (/^(g|gram|ml|milliliter)$/.test(u)) return v < 100 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10;
+  if (/^(kg|l|liter)$/.test(u)) return Math.round(v * 10) / 10;
+  if (!u || /stuk|teen|blik|pak|zak|bos|bakje|krop|struik|plak|snuf|takje|blaadje/.test(u)) return Math.max(0.5, Math.ceil(v * 2) / 2);
+  return Math.round(v * 2) / 2;
+}
+const PANTRY_ING = /^(zout|peper|zout en peper|olie|olijfolie|zonnebloemolie|bakolie|water|kraanwater|azijn|suiker|bloem)$/i;
 async function recipeSheet(k, id, key = weekKey(0)) {
-  openSheet(`<div class="skeleton" style="height:200px"></div><div class="skeleton" style="height:22px;margin-top:14px;width:70%"></div><div class="skeleton" style="height:140px;margin-top:14px"></div>`);
+  openSheet(`<div class="skeleton" style="height:180px"></div><div class="skeleton" style="height:22px;margin-top:14px;width:70%"></div><div class="skeleton" style="height:140px;margin-top:14px"></div>`);
   const g = sheetGen;
   let r; try { r = await getRecipe(id); } catch (e) { if (!sheetLive(g)) return; $("#sheetBody").innerHTML = `<h2>Recept laden lukte niet</h2><p class="mute small">Albert Heijn reageert even niet. Probeer het zo opnieuw.</p>`; return; }
   if (!sheetLive(g)) return;
-  const x = daysOf(key)[k] || {};
+  const x = daysOf(key)[k] || {}; const base = r.servings || 4; let pers = PERS();
+  const ings = (r.ingredients || []).filter((i) => i.name && !/^(kraanwater|water)$/i.test(i.name));
+  const ingRows = () => { const f = pers / base; return ings.map((i, n) => `<label class="wsrow"><input type="checkbox" data-n="${n}" ${PANTRY_ING.test(i.name) ? "" : "checked"}><span class="grow">${esc(plainName(i.name))}</span><span class="num mute" style="flex:none">${i.quantity != null ? esc(fmtQ(scaleQ(i.quantity, i.unit, f))) : ""} ${esc(i.unit || "")}</span></label>`).join(""); };
   $("#sheetBody").innerHTML = `${r.image ? `<img class="rhero" src="${esc(r.image)}" alt="">` : ""}
     <div class="tiny mute" style="margin-top:12px;text-transform:capitalize">${esc(DAYNAME[k] || "")}</div><h2 style="margin-top:2px">${esc(r.title)}</h2>
-    <div class="row tiny" style="margin:8px 0 4px;gap:8px">${r.cookTime ? `<span class="badge">${esc(r.cookTime)} min</span>` : ""}${x.kcal ? `<span class="badge">${fmt0(x.kcal)} kcal p.p.</span>` : ""}${x.protein ? `<span class="badge">${fmt0(x.protein)} g eiwit p.p.</span>` : ""}</div>
-    ${r.description ? `<p class="mute small" style="margin-top:6px">${esc(r.description)}</p>` : ""}
-    <div class="section-title" style="margin-top:16px"><h3>Ingrediënten</h3></div>
-    <ul class="list ing">${r.ingredients.map((i) => `<li><span>${esc(i.name || "")}</span><span class="num mute">${esc(fmtQ(i.quantity))} ${esc(i.unit || "")}</span></li>`).join("")}</ul>
-    <div class="section-title"><h3>Bereiding</h3></div>
-    <ol class="steps rsteps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-    ${r.tips.length ? `<div class="card flat small" style="margin-top:10px"><b>Tip</b> ${r.tips.map(esc).join("<br>")}</div>` : ""}
-    <div class="stack" style="margin-top:16px;gap:10px"><button class="btn block" id="toList">Ingrediënten op boodschappenlijst</button><button class="btn ghost block" id="other">Ander recept kiezen</button></div>
-    <p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>`;
+    <div class="row tiny" style="margin:8px 0 4px;gap:8px;flex-wrap:wrap">${r.cookTime ? `<span class="badge">${esc(r.cookTime)} min</span>` : ""}${x.kcal ? `<span class="badge">${fmt0(x.kcal)} kcal p.p.</span>` : ""}${x.protein ? `<span class="badge">${fmt0(x.protein)} g eiwit p.p.</span>` : ""}</div>
+    <div class="persbar"><div><b>Personen</b><div class="tiny mute">Recept is voor ${base}${r.servings ? "" : " (geschat)"}; hoeveelheden omgerekend</div></div><div class="stepper"><button type="button" id="pMin" aria-label="Minder">−</button><b class="num" id="pN">${pers}</b><button type="button" id="pPlus" aria-label="Meer">+</button></div></div>
+    <div class="section-title" style="margin-top:14px"><h3>Ingrediënten</h3><button type="button" class="link small" id="ingAll">Alles aan/uit</button></div>
+    <p class="tiny mute" style="margin:-4px 0 4px">Vink uit wat je al in huis hebt.</p>
+    <div id="ingList">${ingRows()}</div>
+    <details class="card flat" style="margin-top:14px"><summary class="link">Bereiding (${r.steps.length} stappen)</summary><ol class="steps rsteps" style="margin-top:8px">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${r.tips.length ? `<p class="small" style="margin-top:8px"><b>Tip</b> ${r.tips.map(esc).join("<br>")}</p>` : ""}</details>
+    <p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>
+    <div class="grid2 wsbar"><button class="btn ghost" id="other">Ander recept</button><button class="btn" id="toList">Op lijst</button></div>`;
+  const el = $("#sheetBody"); const cnt = () => { $("#toList").textContent = `Op lijst (${el.querySelectorAll("#ingList input:checked").length})`; }; cnt();
+  el.querySelector("#ingList").onchange = cnt;
+  const setP = (v) => { const keep = [...el.querySelectorAll("#ingList input")].map((c) => c.checked); pers = Math.max(1, Math.min(10, v)); try { localStorage.setItem("fit-pers", pers); } catch (e) {} $("#pN").textContent = pers; $("#ingList").innerHTML = ingRows(); el.querySelectorAll("#ingList input").forEach((c, i) => (c.checked = keep[i])); cnt(); };
+  $("#pMin").onclick = () => setP(pers - 1); $("#pPlus").onclick = () => setP(pers + 1);
+  $("#ingAll").onclick = () => { const cs = [...el.querySelectorAll("#ingList input")]; const on = cs.some((c) => !c.checked); cs.forEach((c) => (c.checked = on)); cnt(); };
   $("#toList").onclick = () => {
-    const have = new Set(shopList().map((s) => s.t.toLowerCase())); const add = [];
-    r.ingredients.forEach((i) => { if (!i.name || /kraanwater|^water$/i.test(i.name)) return; const nm = plainName(i.name); const t = `${nm} (${fmtQ(i.quantity)} ${i.unit || ""})`.replace(/\s+\)/, ")"); if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: nm, done: false, at: Date.now() }); } });
+    const f = pers / base; const have = new Set(shopList().map((s) => s.t.toLowerCase())); const add = [];
+    el.querySelectorAll("#ingList input:checked").forEach((c) => { const i = ings[+c.dataset.n]; const nm = plainName(i.name); const q = i.quantity != null ? scaleQ(i.quantity, i.unit, f) : null; const t = q != null ? `${nm} (${fmtQ(q)} ${i.unit || ""})`.replace(/\s+\)/, ")") : nm; if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: nm, done: false, at: Date.now() }); } });
     if (add.length) mutateMenu((m) => { const h = new Set(m.shopping.map((s) => s.t.toLowerCase())); add.forEach((a) => { if (!h.has(a.t.toLowerCase())) m.shopping.push(a); }); });
-    toast(add.length ? `${add.length} ingrediënten toegevoegd` : "Staat al op de lijst");
+    toast(add.length ? `${add.length} ingrediënten op je lijst` : "Staat al op de lijst");
   };
   $("#other").onclick = () => recipeSearchSheet(k, "", key, r.id);
 }

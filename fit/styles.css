@@ -386,3 +386,9 @@ ol.steps li{margin-bottom:8px}
 .bld summary span{display:flex;flex-direction:column}.bld summary small{color:var(--mute);font-size:13px;margin-top:2px}
 .bld[open] summary svg{transform:rotate(90deg)}
 .bld .daymenu li{grid-template-columns:72px minmax(0,1fr);font-size:13px}
+.rhero{max-height:200px;object-fit:cover;width:100%;border-radius:16px}
+.persbar{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-2);border-radius:14px;padding:10px 12px;margin-top:10px}
+.stepper{display:flex;align-items:center;gap:12px;flex:none}
+.stepper button{width:36px;height:36px;border-radius:50%;background:var(--surface);font-size:20px;font-weight:700;box-shadow:var(--shadow)}
+.stepper b{min-width:18px;text-align:center;font-size:18px}
+.wsrow .grow{flex:1;min-width:0}
