@@ -377,3 +377,7 @@ ol.steps li{margin-bottom:8px}
 .daymenu{display:flex;flex-direction:column;gap:8px}
 .daymenu li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;font-size:14px;line-height:1.35}
 .daymenu li .tiny{padding-top:2px}
+.wslist{margin-top:6px}
+.wsrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.wsrow input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--ok)}
+.wsbar{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom,0px));margin:14px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);box-shadow:0 -8px 20px rgba(0,0,0,.06);z-index:2}
