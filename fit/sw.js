@@ -1,6 +1,6 @@
 // Network first (with a short timeout) for app files; cache as fallback so the app opens offline or on a weak signal.
-const CACHE = "buikbende-v26";
-const SHELL = ["./", "index.html", "styles.css?v=26", "app.js?v=26", "config.js?v=26", "vendor/supabase.min.js?v=26", "fig3d.js", "vendor/three.module.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.svg"];
+const CACHE = "buikbende-v28";
+const SHELL = ["./", "index.html", "styles.css?v=28", "app.js?v=28", "config.js?v=28", "vendor/supabase.min.js?v=28", "fig3d.js", "vendor/three.module.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.svg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
@@ -14,4 +14,13 @@ self.addEventListener("fetch", (e) => {
     net.then((r) => { clearTimeout(t); finish(r); }).catch(() => { clearTimeout(t); fallback().then((r) => { if (r) finish(r); else if (!done) { done = true; resolve(Response.error()); } }); });
     net.catch(() => {});
   }));
+});
+// Reminders (web push)
+self.addEventListener("push", (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (er) { d = { title: "Buikbende", body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Buikbende", { body: d.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { tab: d.tab || "vandaag" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close(); const url = "./?tab=" + encodeURIComponent((e.notification.data && e.notification.data.tab) || "vandaag");
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ("focus" in c) { c.postMessage({ tab: e.notification.data && e.notification.data.tab }); return c.focus(); } } return self.clients.openWindow(url); }));
 });

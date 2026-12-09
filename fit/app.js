@@ -23,6 +23,8 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth
 const S = { user: null, hh: null, slot: null, profiles: {}, latest: {}, w: [], t: [], c: {}, h: {}, chat: [], menu: null, tab: "vandaag", ready: false };
 let tabFromStore = null; try { tabFromStore = localStorage.getItem("fit-tab"); } catch (e) {}
 if (tabFromStore) S.tab = tabFromStore;
+try { const qt = new URLSearchParams(location.search).get("tab"); if (qt) S.tab = qt; } catch (e) {}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.tab && S.ready) { S.tab = e.data.tab; draw(); } });
 
 /* ---------------- toast / sheet ---------------- */
 let toastT;
@@ -203,6 +205,7 @@ async function boot() {
   DB.watch("col", `p/${s}/w`, (rows) => { S.w = rows.filter((r) => typeof r.kg === "number"); mark(); if (S.ready) soon(); }, { order: "date" });
   DB.watch("col", `p/${s}/t`, (rows) => { S.t = rows; if (S.ready) soon(); }, { order: "date", desc: true, limit: 200 });
   DB.watch("col", `p/${s}/c`, (rows) => { S.c = {}; rows.forEach((r) => (S.c[r.id] = r)); mark(); if (S.ready) soon(); }, { order: "date", desc: true, limit: 120 });
+  SLOTS.filter((x) => x !== s).forEach((x) => DB.watch("col", `p/${x}/c`, (rows) => { S.pc = {}; rows.forEach((r) => (S.pc[r.id] = r)); if (S.ready && S.tab === "vandaag") soon(); }, { order: "date", desc: true, limit: 21 }));
   DB.watch("col", `p/${s}/h`, (rows) => { S.h = {}; rows.forEach((r) => (S.h[r.id] = r)); if (S.ready) soon(); }, { order: "date", desc: true, limit: 60 });
   DB.watch("doc", "chat/" + s, (d) => { if (!coachBusy) { S.chat = (d && d.turns) || []; if (S.ready && S.tab === "coach") soon(); } });
   DB.watch("doc", "shared/menu", (d) => { S.menu = d; if (S.ready) soon(); });
@@ -446,6 +449,11 @@ function meterHTML() {
   <div class="chips" style="margin-top:6px"><button type="button" data-add="10">+10 g eiwit</button><button type="button" data-add="25">+ shake 25 g</button><button type="button" data-add="custom">Iets anders…</button></div>`;
 }
 function nowHTML(items) {
+  if (new Date().getHours() < 10) { const c = S.c[today()] || {}; const w = S.w.find((x) => x.date === today()); const bf = foodOf(today()).some((f) => f.slot === "ontbijt"); const pm = myPlan("ontbijt"); const six = P().goal === "sixpack";
+    if (!(w && (!six || c.plankAM) && bf)) return `<div class="nowcard"><span class="tiny">Goedemorgen · 3 dingen</span><div class="morning">
+      <button data-morning="weigh" class="${w ? "ok" : ""}"><b>${w ? fmt1(w.kg) + " kg" : "Wegen"}</b><small>${w ? "✓ gewogen" : "nuchter"}</small></button>
+      ${six ? `<button ${c.plankAM ? 'class="ok"' : 'data-start="plank"'}><b>Plank</b><small>${c.plankAM ? "✓ gedaan" : plankSecs() + " sec"}</small></button>` : ""}
+      <button data-morning="bf" class="${bf ? "ok" : ""}"><b>Ontbijt</b><small>${bf ? "✓ gelogd" : pm.item && !pm.off ? pm.item.p + " g eiwit" : "loggen"}</small></button></div></div>`; }
   const i = nextIdx(items); if (i < 0) return `<div class="nowcard"><span class="tiny">Klaar voor vandaag</span><h3>Alles gedaan of voorbij. Lekker slapen.</h3></div>`;
   const x = items[i], tx = itemText(x); const late = hm(x.t) < nowMin();
   const btn = x.start ? `<button class="btn sm lime" data-start="${x.start}">Start</button>` : x.slot ? `<button class="btn sm lime" data-tl="${i}">${x.slot === "diner" && x.meal && x.meal.recipeId && !x.meal.dinnerOff ? "Recept" : "Log"}</button>` : `<button class="btn sm lime" data-tl="${i}">${x.close ? "Afsluiten" : "Gedaan"}</button>`;
@@ -582,6 +590,7 @@ function viewToday() {
       </div>
       <div id="nowBox" style="margin-top:14px"></div>
     </section>
+    ${["vr", "za", "zo", "ma"].includes(WD[new Date().getDay()]) && S.menu && !weekPlanned(ritualKey()) ? `<button class="planbanner" id="planWeek2" style="margin-top:14px"><span>🗓</span><span><b>Plan ${ritualKey() === weekKey(1) ? "volgende week" : "deze week"}</b><small>2 minuten: avondeten, lunch, boodschappen naar AH.</small></span>${CHEV}</button>` : ""}
     <div class="section-title"><h2>Eten vandaag</h2></div>
     <div class="card" id="meter"></div>
     <div class="section-title"><h2>Je dag</h2><span class="tiny mute">Tik om te loggen of af te vinken</span></div>
@@ -589,7 +598,7 @@ function viewToday() {
     <div class="card row" style="margin-top:12px;justify-content:space-between"><div><b>Stappen</b><div class="tiny mute">Doel ${fmt0(p.steps || 8000)}${hs ? ' · <span class="badge">Apple Gezondheid</span>' : ""}</div></div><input class="val num" id="stepsIn" type="number" inputmode="numeric" placeholder="0" value="${esc(st || "")}" aria-label="Stappen vandaag" style="max-width:110px"></div>
     <button class="btn lime block" id="sosBtn" style="margin-top:14px">Ik heb trek in iets lekkers</button>
     <div class="section-title"><h2>Samen</h2></div>
-    <div class="grid2">${SLOTS.map(duoCard).join("")}</div>
+    ${samenCard()}
   </main>`;
   paintToday();
   $("#root").onclick = (e) => {
@@ -599,7 +608,22 @@ function viewToday() {
   };
   $("#stepsIn").addEventListener("change", (e) => saveCheck("steps", num(e.target.value)));
   $("#sosBtn").onclick = sosSheet;
+  const pw2 = $("#planWeek2"); if (pw2) pw2.onclick = () => planWeekFlow(1);
+  const ib = $("#inviteBtn"); if (ib) ib.onclick = pgFamily;
+  $("#nowBox").addEventListener("click", (e) => { const mw = e.target.closest("[data-morning]"); if (!mw) return; const a = mw.dataset.morning;
+    if (a === "weigh") weighSheet(); else if (a === "bf") { const pm = myPlan("ontbijt"); if (pm.item) { saveFood(foodOf(today()).filter((y) => y.slot !== "ontbijt").concat([{ slot: "ontbijt", t: pm.item.t, p: pm.item.p, k: pm.item.k, at: Date.now() }])); toast("Ontbijt gelogd · " + pm.item.p + " g eiwit"); } } });
   const tx = $("#tipX"); if (tx) tx.onclick = () => { lsSet("bb-tipA2HS", "1"); tx.parentElement.remove(); };
+}
+const HABIT_KEYS = ["weigh", "prot", "kcal", "move", "nosnack", "plankAM", "plankPM", "core", "push"];
+function partnerPct(d) { const c = (S.pc || {})[d]; if (!c) return 0; const n = HABIT_KEYS.filter((k) => c[k] === true).length; return Math.min(1, n / 6); }
+function samenCard() {
+  const other = SLOTS.find((x) => x !== S.slot); const op = S.profiles[other];
+  if (!op) return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div><b>${esc(nameOf(other))} doet nog niet mee</b><p class="small mute" style="margin-top:2px">Samen houd je het langer vol. Deel de gezinscode.</p></div><button class="btn sm" id="inviteBtn">Code</button></div></div>`;
+  let streak = 0; for (let i = 0; i < 60; i++) { const d = new Date(); d.setDate(d.getDate() - i); const k = ymd(d); const ok = dayScore(k).pct >= 0.6 && partnerPct(k) >= 0.6; if (ok) streak++; else if (i > 0) break; }
+  const me = dayScore(today()).pct, them = partnerPct(today());
+  const ring = (v, n) => `<div class="mini"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" class="t"/><circle cx="20" cy="20" r="16" class="b" style="stroke-dashoffset:${(100.5 * (1 - v)).toFixed(1)}"/></svg><span>${esc(n)}</span></div>`;
+  return `<div class="card samen"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><div class="row" style="gap:14px">${ring(me, nameOf(S.slot))}${ring(them, op.name || nameOf(other))}</div><div style="text-align:right"><b class="num" style="font:800 24px Archivo,sans-serif">${streak ? "🔥 " + streak : "–"}</b><div class="tiny mute">${streak ? "dagen samen op koers" : "Samen-reeks start bij 60% allebei"}</div></div></div>
+    <div class="grid2" style="margin-top:12px">${SLOTS.map(duoCard).join("")}</div></div>`;
 }
 function duoCard(s) {
   const p = S.profiles[s]; if (!p) return `<div class="card"><h3>${esc(nameOf(s))}</h3><p class="small mute">Nog geen intake</p></div>`;
@@ -762,7 +786,7 @@ function plainName(n) {
   t = t.replace(/\s{2,}/g, " ").trim();
   return t ? t.charAt(0).toLowerCase() === t.charAt(0) ? t : t : String(n || "");
 }
-async function weekShopSheet(key, off) {
+async function weekShopSheet(key, off, onDone) {
   const days = daysOf(key); const plan = planShopping(key);
   const dins = WEEK.filter((k) => days[k] && days[k].recipeId && !days[k].dinnerOff); const ids = dins.map((k) => days[k].recipeId);
   openSheet(`<h2>Boodschappen ${off === 1 ? "volgende week" : "deze week"}</h2><p class="small mute">Ingrediënten ophalen uit ${ids.length} recepten…</p><div class="skeleton" style="height:160px;margin-top:12px"></div>`);
@@ -782,8 +806,8 @@ async function weekShopSheet(key, off) {
     <div class="wslist">${html}</div>
     <div class="grid2 wsbar"><button class="btn ghost" id="wsAdd">Aanvullen</button><button class="btn" id="wsReplace">Nieuwe lijst</button></div>`;
   const pickd = (at) => [...$("#sheetBody").querySelectorAll("input[data-n]:checked")].map((c) => all[+c.dataset.n]).map((x) => ({ id: newId(), t: x.t, q: x.q, done: false, at }));
-  $("#wsAdd").onclick = () => { const items = pickd(Math.max(Date.now(), (S.shopClear || 0) + 1)); const h = new Set(shopList().map((x) => x.t.toLowerCase())); mutateMenu((m) => { items.forEach((i) => { if (!h.has(i.t.toLowerCase())) m.shopping.push(i); }); }); closeSheet(); toast(`${items.length} items op je lijst`); };
-  $("#wsReplace").onclick = () => { const t = Date.now(); const items = pickd(t + 1); S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Nieuwe lijst met ${items.length} items`); };
+  $("#wsAdd").onclick = () => { const items = pickd(Math.max(Date.now(), (S.shopClear || 0) + 1)); const h = new Set(shopList().map((x) => x.t.toLowerCase())); mutateMenu((m) => { items.forEach((i) => { if (!h.has(i.t.toLowerCase())) m.shopping.push(i); }); }); closeSheet(); toast(`${items.length} items op je lijst`); if (onDone) setTimeout(() => onDone(items.length), 450); };
+  $("#wsReplace").onclick = () => { const t = Date.now(); const items = pickd(t + 1); S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Nieuwe lijst met ${items.length} items`); if (onDone) setTimeout(() => onDone(items.length), 450); };
 }
 function dayCard(key, k) {
   const dd = dateOf(key, k); const dlabel = new Date(dd + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
@@ -823,6 +847,60 @@ function slotSheet(key, k, slot) {
     $("#ssAll", el).onclick = () => { setWeekDays(key, (w) => { WEEK.forEach((d) => { const day = (w.days[d] = w.days[d] || {}); day.meals = day.meals || {}; day.meals[slot] = Object.assign({}, day.meals[slot] || {}, { id: cur }); }); }); closeSheet(); toast(`${PLAN_NAME[slot]}: hele week hetzelfde`); };
   });
 }
+/* ================= Zondag-ritueel: plan je week in 4 stappen ================= */
+function ritualKey() { const wd = WD[new Date().getDay()]; return ["vr", "za", "zo"].includes(wd) ? weekKey(1) : weekKey(0); }
+function weekPlanned(key) { const w = S.menu && S.menu.weeks && S.menu.weeks[key]; return !!(w && w.planned); }
+function weekStats(endDate = today()) {
+  const p = P(); const days = []; for (let i = 6; i >= 0; i--) { const d = new Date(endDate + "T12:00:00"); d.setDate(d.getDate() - i); days.push(ymd(d)); }
+  const kg = (lo, hi) => { const a = S.w.filter((x) => { const n = dBetween(x.date, endDate); return n >= lo && n < hi; }); return a.length ? a.reduce((s, x) => s + x.kg, 0) / a.length : null; };
+  const prot = days.filter((d) => ((S.c[d] || {}).food || []).reduce((a, f) => a + (f.p || 0), 0) >= (p.protein || 999) || (S.c[d] && S.c[d].prot)).length;
+  const train = days.filter((d) => trainedOn(d)).length; const scores = days.map((d) => dayScore(d).pct);
+  const best = days[scores.indexOf(Math.max(...scores))];
+  return { now: kg(0, 7), prev: kg(7, 14), prot, train, avgScore: Math.round((scores.reduce((a, b) => a + b, 0) / 7) * 100), best };
+}
+function planWeekFlow(step = 1) {
+  const key = ritualKey(); const label = key === weekKey(1) ? "volgende week" : "deze week"; const days = daysOf(key);
+  const dots = `<div class="rdots">${[1, 2, 3, 4].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
+  const nav = (next, txt = "Volgende") => `<div class="grid2 wsbar">${step > 1 ? `<button class="btn ghost" id="rBack">Terug</button>` : `<button class="btn ghost" id="rClose">Later</button>`}<button class="btn" id="rNext">${txt}</button></div>`;
+  const bind = (el, next) => { const b = $("#rBack", el); if (b) b.onclick = () => planWeekFlow(step - 1); const c = $("#rClose", el); if (c) c.onclick = closeSheet; $("#rNext", el).onclick = next; };
+  if (step === 1) { const st = weekStats();
+    openSheet(`${dots}<h2>Terugblik</h2><p class="small mute">Zo ging de afgelopen week. Daarna plannen we ${label}.</p>
+      <div class="recapgrid" style="margin-top:14px"><div><b class="num">${st.now ? fmt1(st.now) : "–"}</b><span>gem. kg${st.now && st.prev ? ` <em class="${st.now <= st.prev ? "good" : "bad"}">${st.now - st.prev > 0 ? "+" : ""}${fmt1(st.now - st.prev)}</em>` : ""}</span></div><div><b class="num">${st.prot}/7</b><span>eiwitdagen</span></div><div><b class="num">${st.train}</b><span>trainingen</span></div></div>
+      <div class="card flat small" style="margin-top:14px">${st.avgScore >= 70 ? "Sterke week. Houd dit ritme vast." : st.avgScore >= 40 ? `Prima basis. Beste dag: ${esc(nlDate(st.best))}. Wat maakte die dag makkelijk?` : "Lastige week, dat mag. Kies voor komende week één ding om op te focussen."}</div>
+      <button class="link small" id="rCoach" style="margin-top:12px">Vraag de coach om een terugblik</button>${nav()}`, (el) => {
+      $("#rCoach", el).onclick = () => { closeSheet(); S.tab = "coach"; draw(); ask("Geef me een korte terugblik op mijn afgelopen week (gewicht, eiwit, trainingen, trek) en één concreet focuspunt voor komende week."); };
+      bind(el, () => planWeekFlow(2)); }); return; }
+  if (step === 2) {
+    const has = WEEK.some((k) => days[k] && days[k].meal);
+    openSheet(`${dots}<h2>Avondeten ${label}</h2><p class="small mute">Houden, wisselen of niet thuis. Alles uit Allerhande, eiwitrijk en kindvriendelijk.</p><div id="rDin" class="stack" style="gap:8px;margin-top:12px">${has ? "" : '<div class="skeleton" style="height:240px"></div>'}</div>${nav()}`, async (el) => {
+      bind(el, () => planWeekFlow(3));
+      const paint = () => { const d = daysOf(key); const box = $("#rDin", el); if (!box) return; box.innerHTML = WEEK.map((k) => { const x = d[k] || {}; const off = !!x.dinnerOff;
+        return `<div class="rrow${off ? " off" : ""}"><b class="rday">${k}</b>${x.image && !off ? `<img src="${esc(x.image)}" alt="">` : `<span class="si">${off ? "🚪" : "🍽"}</span>`}<span class="st"><b>${off ? "Niet thuis" : esc(x.meal || "Nog niets")}</b>${!off && x.kcal ? `<em>${fmt0(x.kcal)} kcal · ${fmt0(x.protein)} g eiwit</em>` : ""}</span><span class="racts">${off ? "" : `<button class="iconbtn sm" data-swap="${k}" aria-label="Wisselen">↻</button>`}<button class="iconbtn sm" data-off="${k}" aria-label="${off ? "Toch thuis" : "Niet thuis"}">${off ? "↩︎" : "🚪"}</button></span></div>`; }).join(""); };
+      if (!has) await proposeWeek(key, false, true); if (!sheetLive(sheetGen)) {} paint();
+      $("#rDin", el).onclick = async (e) => { const sw = e.target.closest("[data-swap]"), of = e.target.closest("[data-off]");
+        if (of) { const k = of.dataset.off; setMeal(key, k, "diner", { off: !(daysOf(key)[k] || {}).dinnerOff }); setTimeout(paint, 30); return; }
+        if (sw) { const k = sw.dataset.swap; sw.textContent = "…"; const used = Object.values(daysOf(key)).map((x) => x && x.recipeId).filter(Boolean); const [r] = await suggestFor(k, 1, used); if (r) setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, dayFrom(r), { dinnerOff: false }); }); setTimeout(paint, 30); } };
+    }); return; }
+  if (step === 3) {
+    const row = (k) => { const pm = planMeal(key, k, "lunch"); return `<div class="rrow"><b class="rday">${k}</b><span class="st"><b>${pm.off ? "Niemand thuis" : esc(pm.item ? pm.item.t : "")}</b></span><span class="racts">${SLOTS.map((x) => `<button class="whomini${!pm.off && pm.who.includes(x) ? " on" : ""}" data-d="${k}" data-w="${x}">${esc(nameOf(x).slice(0, 1))}</button>`).join("")}</span></div>`; };
+    openSheet(`${dots}<h2>Lunch en ontbijt</h2><p class="small mute">Wie neemt welke dag lunch van huis mee? Tik op een letter om iemand aan of uit te zetten. Ontbijt en tussendoor gaan uit van iedereen thuis; dat pas je per dag aan in Menu.</p><div id="rLun" class="stack" style="gap:8px;margin-top:12px">${WEEK.map(row).join("")}</div>${nav()}`, (el) => {
+      bind(el, () => planWeekFlow(4));
+      $("#rLun", el).onclick = (e) => { const b = e.target.closest("[data-w]"); if (!b) return; const k = b.dataset.d, w = b.dataset.w; const pm = planMeal(key, k, "lunch"); let who = pm.off ? [] : pm.who.slice(); who = who.includes(w) ? who.filter((x) => x !== w) : who.concat([w]);
+        setMeal(key, k, "lunch", who.length ? { who, off: false } : { off: true, who: SLOTS }); setTimeout(() => { const r = $("#rLun", el); if (r) r.innerHTML = WEEK.map(row).join(""); }, 30); };
+    }); return; }
+  if (step === 4) { const c = mealCounts(key);
+    openSheet(`${dots}<h2>Boodschappen</h2><p class="small mute">${c.home} maaltijden thuis${c.off ? `, ${c.off} niet thuis` : ""}. De lijst wordt berekend uit dit plan, in hele verpakkingen.</p>
+      <div class="card flat small" style="margin-top:12px">Volgende stap: je ziet de lijst, vinkt uit wat je nog hebt, en zet hem in één tik in je AH-app. Afrekenen doe je zelf.</div>${nav(null, "Maak de lijst")}`, (el) => {
+      bind(el, () => { setWeekDays(key, (w) => { w.planned = true; }); weekShopSheet(key, key === weekKey(1) ? 1 : 0, (n) => ritualDone(n)); }); }); }
+}
+function ritualDone(n) {
+  openSheet(`<div style="text-align:center;padding:10px 0"><div style="font-size:44px">✅</div><h2 style="margin-top:6px">Week staat</h2><p class="small mute" style="margin-top:4px">${n} items op je boodschappenlijst.</p></div>
+    <button class="btn block" id="rdAH" style="margin-top:14px">Zet in mijn AH-app</button><button class="btn ghost block" id="rdLater" style="margin-top:8px">Later</button><div id="rdMsg"></div>`, (el) => {
+    window.__ahDone = (msg) => { const m = $("#rdMsg", el); if (m) m.innerHTML = `<p class="small" style="margin-top:10px">✓ ${esc(msg)}</p>`; window.__ahDone = null; };
+    $("#rdAH", el).onclick = (e) => toAH("tolist", e.currentTarget);
+    $("#rdLater", el).onclick = () => { closeSheet(); S.tab = "menu"; draw(); };
+  });
+}
 function viewMenu() {
   const wd = WD[new Date().getDay()], m = S.menu || {}, list = shopList(m);
   const off = S.mw || 0, key = weekKey(off), days = daysOf(key), empty = !WEEK.some((k) => days[k] && days[k].meal), wk = m.weeks && m.weeks[key];
@@ -830,6 +908,7 @@ function viewMenu() {
   const total = list.filter((x) => !x.done && x.price).reduce((a, b) => a + b.price, 0);
   $("#root").innerHTML = header("Menu", "Recepten uit Allerhande") + `
   <main class="pad view">
+    ${!weekPlanned(ritualKey()) ? `<button class="planbanner" id="planWeek"><span>🗓</span><span><b>Plan ${ritualKey() === weekKey(1) ? "volgende week" : "deze week"}</b><small>Terugblik, avondeten, lunch, boodschappen naar AH. 2 minuten.</small></span>${CHEV}</button>` : ""}
     <div class="weeknav"><button class="iconbtn" id="wPrev" aria-label="Vorige week" ${off <= -1 ? "disabled" : ""}>‹</button><div><b>${esc(weekLabel(off).split(" · ")[0])}</b><div class="tiny mute">${esc(weekLabel(off).split(" · ")[1])}</div></div><button class="iconbtn" id="wNext" aria-label="Volgende week" ${off >= 2 ? "disabled" : ""}>›</button></div>
     ${proposing[key] ? `<div class="card flat small" style="margin-bottom:10px">Voorstel maken uit Allerhande…</div>` : empty ? `<div class="card flat small" style="margin-bottom:10px">Nog geen menu voor deze week.<div class="row" style="margin-top:8px"><button class="btn sm" id="wPropose">Maak een voorstel</button></div></div>` : wk && wk.auto ? `<p class="tiny mute" style="margin:0 2px 8px">Avondeten is een voorstel: eiwitrijk, 500–700 kcal p.p., kindvriendelijk, elke dag anders.</p>` : ""}
     <div class="daystrip" role="tablist">${WEEK.map((k) => { const dd = dateOf(key, k); const x = days[k] || {}; const offs = PLAN_SLOTS.filter((sl) => planMeal(key, k, sl).off).length;
@@ -859,6 +938,7 @@ function viewMenu() {
   $("#wPrev").onclick = () => { S.mw = Math.max(-1, off - 1); S.md = S.mw === 0 ? wd : "ma"; draw(); };
   $("#wNext").onclick = () => { S.mw = Math.min(2, off + 1); S.md = S.mw === 0 ? wd : "ma"; draw(); };
   const wp = $("#wPropose"); if (wp) wp.onclick = () => proposeWeek(key);
+  const pw = $("#planWeek"); if (pw) pw.onclick = () => planWeekFlow(1);
   const wr = $("#wRedo"); if (wr) { let t; wr.onclick = () => { if (!wr.dataset.sure) { wr.dataset.sure = "1"; wr.textContent = "Hele week vervangen?"; wr.classList.add("warn"); t = setTimeout(() => { delete wr.dataset.sure; wr.textContent = "Nieuw avondmenu"; wr.classList.remove("warn"); }, 3000); return; } clearTimeout(t); proposeWeek(key, true); }; }
   // next week: have a proposal ready without asking
   const nk = weekKey(1); if (S.menu && !autoTried[nk] && !proposing[nk] && !Object.keys(daysOf(nk)).length) { autoTried[nk] = true; proposeWeek(nk, false, true); }
@@ -879,21 +959,21 @@ function viewMenu() {
     toast(`${n} van ${todo.length} items gekoppeld aan de goedkoopste AH-variant. Tik op een prijs om te wisselen.`);
   };
   const ca = $("#clearAll"); let caT; if (ca) ca.onclick = () => { if (!list.length) return; if (ca.dataset.sure) { clearTimeout(caT); clearShopping(); return; } ca.dataset.sure = "1"; ca.textContent = "Zeker? Tik nog eens"; ca.classList.add("warn"); caT = setTimeout(() => { delete ca.dataset.sure; ca.textContent = "Lijst leegmaken"; ca.classList.remove("warn"); }, 3000); };
-  const toAH = async (action, btn) => {
-    const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
-    btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
-    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, replace: action === "tolist", items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
-      if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); }
-      const msg = action === "tocart" ? `${data.added} producten liggen in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product niet meegestuurd)` : ""}.` : `Je AH-lijstje is vervangen: er staan nu ${data.added} items op.${data.notRemoved ? ` Let op: ${data.notRemoved} oude items kon AH niet weghalen.` : ""}`;
-      toast("✓ " + msg); const dn = $("#ahDone"); if (dn) { dn.innerHTML = `<div class="card flat small" style="margin-top:10px">✓ ${esc(msg)} Open de AH-app om te controleren.<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="doneClear">Buikbende-lijst leegmaken</button></div></div>`; $("#doneClear").onclick = clearShopping; }
-    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account (Profiel → Koppelingen)" : m === "no_products" ? "Geen gekozen producten: tik eerst op \"AH €\" bij een item" : m === "no_order" ? "Je hebt nog geen online bestelling bij AH. Kies eerst een bezorgmoment in de AH-app, of gebruik het lijstje." : "AH gaf een fout. Probeer het zo nog eens."); }
-    finally { btn.disabled = false; btn.textContent = label; }
-  };
   const al = $("#ahList"), ac = $("#ahCart"), cs = $("#copyShop");
   if (al) al.onclick = (e) => toAH("tolist", e.currentTarget);
   if (ac) ac.onclick = (e) => toAH("tocart", e.currentTarget);
   if (cs) cs.onclick = async () => { const txt = list.filter((x) => !x.done).map((x) => "- " + x.t).join("\n"); try { await navigator.clipboard.writeText(txt); toast("Lijst gekopieerd"); } catch (e) { toast("Kopiëren lukte niet"); } };
 }
+async function toAH(action, btn) {
+    const open = shopList().filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
+    btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
+    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, replace: action === "tolist", items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
+      if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); }
+      const msg = action === "tocart" ? `${data.added} producten liggen in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product niet meegestuurd)` : ""}.` : `Je AH-lijstje is vervangen: er staan nu ${data.added} items op.${data.notRemoved ? ` Let op: ${data.notRemoved} oude items kon AH niet weghalen.` : ""}`;
+      toast("✓ " + msg); if (window.__ahDone) window.__ahDone(msg); const dn = $("#ahDone"); if (dn) { dn.innerHTML = `<div class="card flat small" style="margin-top:10px">✓ ${esc(msg)} Open de AH-app om te controleren.<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="doneClear">Buikbende-lijst leegmaken</button></div></div>`; const dc = $("#doneClear"); if (dc) dc.onclick = clearShopping; }
+    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account (Profiel → Koppelingen)" : m === "no_products" ? "Geen gekozen producten: tik eerst op \"AH €\" bij een item" : m === "no_order" ? "Je hebt nog geen online bestelling bij AH. Kies eerst een bezorgmoment in de AH-app, of gebruik het lijstje." : "AH gaf een fout. Probeer het zo nog eens."); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
 const shopList = (m = S.menu) => ((m && m.shopping) || []).filter((x) => !S.shopClear || (x.at || 0) > S.shopClear);
 const stamp = () => Math.max(Date.now(), (S.shopClear || 0) + 1);
 function clearShopping() { const t = Date.now(); S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = []; }); toast("Lijst leeggemaakt"); }
@@ -1264,8 +1344,8 @@ function closeSession() { try { speechSynthesis.cancel(); } catch (e) {} stopLiv
 
 /* ---------------- Coach ---------------- */
 let coachBusy = false;
-const CHIPS = ["Stel een trainingsweek voor", "Stel een weekmenu voor", "Hoe lig ik op schema?", "Ik ben alleen thuis en heb trek", "Mijn les gaat niet door, wat nu?", "Wat neem ik als lunch?"];
-const PROMPTS = { "Stel een trainingsweek voor": "Stel een trainingsweek voor me voor, passend bij mijn doel en bij wanneer mijn partner sport. Laat eerst het voorstel per dag zien en pas het pas aan in de app als ik ja zeg.", "Stel een weekmenu voor": "Stel een gezinsweekmenu voor (kindvriendelijk, past bij onze doelen, budget, met boodschappenlijst). Laat eerst het voorstel zien en zet het pas in de app als ik ja zeg." };
+const CHIPS = ["Hoe ging mijn week?", "Stel een trainingsweek voor", "Stel een weekmenu voor", "Hoe lig ik op schema?", "Ik ben alleen thuis en heb trek", "Mijn les gaat niet door, wat nu?", "Wat neem ik als lunch?"];
+const PROMPTS = { "Hoe ging mijn week?": "Geef me een korte terugblik op mijn afgelopen 7 dagen (gewicht, eiwit, trainingen, trek, wat goed ging) en één concreet focuspunt voor komende week.", "Stel een trainingsweek voor": "Stel een trainingsweek voor me voor, passend bij mijn doel en bij wanneer mijn partner sport. Laat eerst het voorstel per dag zien en pas het pas aan in de app als ik ja zeg.", "Stel een weekmenu voor": "Stel een gezinsweekmenu voor (kindvriendelijk, past bij onze doelen, budget, met boodschappenlijst). Laat eerst het voorstel zien en zet het pas in de app als ik ja zeg." };
 function viewCoach() {
   $("#root").innerHTML = header("Coach", "Denkt mee en past je plan aan") + `
   <main class="pad view coachview">${S.chat.length ? `<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm ghost" id="chatNew">Nieuw gesprek</button></div>` : ""}<div class="chat" id="chatLog"></div><div class="chips" id="chips">${CHIPS.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
@@ -1370,6 +1450,7 @@ function profileSheet() {
       ${row("privacy", "👀", "Wat je partner ziet", p.share === "all" ? "Percentage en gewicht" : "Alleen percentage")}
     </div>
     <div class="pgroup"><div class="pgt">Koppelingen</div>
+      ${row("push", "🔔", "Herinneringen", lsGet("bb-push") === "1" ? "Aan" : "Wegen, training, eiwit, plank, week plannen", lsGet("bb-push") === "1" ? "ok" : "")}
       ${row("health", "❤️", "Apple Gezondheid", S.h[today()] ? "Vandaag gegevens ontvangen" : "Stappen, workouts, hartslag", S.h[today()] ? "ok" : "")}
       ${row("ah", "🛒", "Albert Heijn", ahLast === true ? "Gekoppeld" : ahLast === false ? "Niet gekoppeld" : "Lijstje en mandje", ahLast === true ? "ok" : ahLast === false ? "off" : "")}
       ${row("picnic", "🚚", "Picnic", S.picnic ? `${(S.picnic.deliveries || []).length} bezorgingen gelezen` : "Bestelgeschiedenis", S.picnic ? "ok" : "")}
@@ -1379,7 +1460,7 @@ function profileSheet() {
       ${row("pw", "🔑", "Wachtwoord wijzigen", "")}
       <button class="prow2 danger" id="outBtn"><span class="pi">↩︎</span><span class="pt"><b>Uitloggen</b></span></button>
     </div>`, (el) => {
-    el.onclick = (e) => { const r = e.target.closest("[data-pg]"); if (!r) return; ({ goals: pgGoals, plan: pgPlan, notes: pgNotes, privacy: pgPrivacy, health: pgHealth, ah: pgAH, picnic: pgPicnic, family: pgFamily, pw: passwordReset })[r.dataset.pg](); };
+    el.onclick = (e) => { const r = e.target.closest("[data-pg]"); if (!r) return; ({ goals: pgGoals, plan: pgPlan, notes: pgNotes, privacy: pgPrivacy, health: pgHealth, ah: pgAH, picnic: pgPicnic, family: pgFamily, pw: passwordReset, push: pgPush })[r.dataset.pg](); };
     $("#outBtn", el).onclick = () => { closeSheet(); sb.auth.signOut(); };
     if (ahLast === null) sb.functions.invoke("ah-account", { body: { action: "status" } }).then(({ data }) => { ahLast = !!(data && data.connected); }).catch(() => {});
   });
@@ -1435,6 +1516,29 @@ function pgAH() {
   }); }
 function pgPicnic() {
   subSheet("Picnic", `<p class="small mute">Leest jullie laatste bezorgingen, zodat het menu en de coach weten wat jullie vaak eten.</p><button class="btn block" id="pcBtn" style="margin-top:12px">${S.picnic ? "Opnieuw ophalen" : "Verbinden"}</button><div id="pcBox">${S.picnic ? picnicSummary(S.picnic) : ""}</div>`, (el) => { $("#pcBtn", el).onclick = () => picnicFlow($("#pcBox", el)); }); }
+const PUSH_KINDS = [["weigh", "Wegen", "07:15 (weekend 08:15), alleen als je nog niet gewogen hebt"], ["train", "Training", "1 uur voor een les met tijd in je schema"], ["food", "Eiwit", "20:00, als je nog ver van je doel zit"], ["plank", "Avondplank", "21:00, als die nog niet gedaan is"], ["plan", "Week plannen", "zondag 19:30, als volgende week nog niet staat"]];
+function pushPrefs() { try { return JSON.parse(lsGet("bb-pushprefs") || "{}"); } catch (e) { return {}; } }
+const b64u = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
+async function pushOn() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) throw new Error("unsupported");
+  const perm = await Notification.requestPermission(); if (perm !== "granted") throw new Error("denied");
+  const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(cfg.vapidPublic) });
+  const { data, error } = await sb.functions.invoke("push", { body: { action: "subscribe", sub: sub.toJSON(), prefs: pushPrefs() } }); if (error || !data.ok) throw new Error("save");
+  lsSet("bb-push", "1");
+}
+function pgPush() {
+  const standalone = window.navigator.standalone || matchMedia("(display-mode: standalone)").matches; const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const on = lsGet("bb-push") === "1"; const pr = pushPrefs();
+  subSheet("Herinneringen", `${ios && !standalone ? `<div class="card flat small" style="margin-top:10px">Op de iPhone werken herinneringen alleen als Buikbende op je beginscherm staat. Tik in Safari op <b>Deel</b> → <b>Zet op beginscherm</b>, open de app daar en kom hier terug.</div>` : ""}
+    <p class="small mute" style="margin-top:10px">Alleen als het nodig is: heb je al gewogen of geplankt, dan krijg je niets.</p>
+    <div class="stack" style="gap:8px;margin-top:12px" id="pkList">${PUSH_KINDS.map(([k, t, d]) => `<label class="pkrow"><span><b>${t}</b><small>${d}</small></span><input type="checkbox" class="sw" data-k="${k}" ${pr[k] === false ? "" : "checked"}></label>`).join("")}</div>
+    <button class="btn block" id="pushBtn" style="margin-top:16px" ${ios && !standalone ? "disabled" : ""}>${on ? "Stuur een test" : "Herinneringen aanzetten"}</button>`, (el) => {
+    $("#pkList", el).onchange = (e) => { const k = e.target.dataset.k; const p2 = pushPrefs(); p2[k] = e.target.checked; lsSet("bb-pushprefs", JSON.stringify(p2)); if (lsGet("bb-push") === "1") sb.functions.invoke("push", { body: { action: "prefs", prefs: p2 } }); };
+    $("#pushBtn", el).onclick = async (e) => { const b = e.currentTarget; b.disabled = true;
+      try { if (lsGet("bb-push") !== "1") { await pushOn(); toast("Herinneringen staan aan"); b.textContent = "Stuur een test"; } else { await pushOn(); await sb.functions.invoke("push", { body: { action: "test" } }); toast("Test verstuurd"); } }
+      catch (er) { const m = String(er.message); toast(m === "denied" ? "Meldingen zijn geweigerd. Zet ze aan bij Instellingen → Buikbende → Meldingen." : m === "unsupported" ? "Deze browser ondersteunt geen meldingen. Open Buikbende vanaf je beginscherm." : "Aanzetten lukte niet. Probeer het opnieuw."); }
+      finally { b.disabled = false; } };
+  }); }
 function pgFamily() {
   subSheet("Gezin", `<div class="card flat" id="fam" style="margin-top:10px">Laden…</div>`, (el) => {
     sb.from("households").select("invite_code").maybeSingle().then(({ data }) => { const f = $("#fam", el); if (!f) return; const other = SLOTS.find((x) => x !== S.slot); f.innerHTML = `<div class="tiny mute">Gezinscode</div><div class="num" style="font-size:28px;font-weight:800;letter-spacing:.08em;margin-top:2px">${esc((data && data.invite_code) || "–")}</div><p class="small mute" style="margin-top:8px">${esc(nameOf(other))} maakt een eigen account aan en vult deze code in bij "Wie ben jij?".</p>`; });
