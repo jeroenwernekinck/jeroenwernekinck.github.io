@@ -381,3 +381,8 @@ ol.steps li{margin-bottom:8px}
 .wsrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
 .wsrow input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--ok)}
 .wsbar{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom,0px));margin:14px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);box-shadow:0 -8px 20px rgba(0,0,0,.06);z-index:2}
+.bld summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
+.bld summary::-webkit-details-marker{display:none}
+.bld summary span{display:flex;flex-direction:column}.bld summary small{color:var(--mute);font-size:13px;margin-top:2px}
+.bld[open] summary svg{transform:rotate(90deg)}
+.bld .daymenu li{grid-template-columns:72px minmax(0,1fr);font-size:13px}
