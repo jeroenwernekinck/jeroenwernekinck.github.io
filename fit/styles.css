@@ -524,3 +524,4 @@ ol.steps li{margin-bottom:8px}
 .top h1{transition:font-size .2s var(--ease)}.top .date{transition:opacity .2s}
 .top.mini h1{font-size:20px}.top.mini .date{display:none}.top.mini .avatar{width:32px;height:32px;font-size:14px}
 .kpi span{overflow:hidden;text-overflow:ellipsis;display:block}
+.lockbar{display:flex;justify-content:space-between;align-items:center;background:var(--ok-soft);color:var(--ok);font-weight:600;font-size:14px;border-radius:14px;padding:10px 14px;margin-bottom:12px}

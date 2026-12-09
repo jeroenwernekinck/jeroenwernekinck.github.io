@@ -397,7 +397,7 @@ function planShopping(key) {
     const n = pm.who.length; Object.entries(pm.item.ing).forEach(([p, q]) => add(p, q * n));
     if (pm.item.leftover && i > 0) extra[WEEK[i - 1]] = (extra[WEEK[i - 1]] || 0) + n; }); });
   const basics = Object.entries(need).map(([p, q]) => { const pr = PROD[p]; const packs = Math.max(1, Math.ceil(q / pr.pack - 0.05));
-    return { p, t: pr.pack > 1 ? `${pr.n} ${pr.ps}${packs > 1 ? ` × ${packs}` : ""}` : `${pr.n} × ${Math.ceil(q)}`, q: pr.n, stock: !!pr.stock }; });
+    return { p, need: q, t: pr.pack > 1 ? `${pr.n} ${pr.ps}${packs > 1 ? ` × ${packs}` : ""}` : `${pr.n} × ${Math.ceil(q)}`, q: pr.n, stock: !!pr.stock }; });
   return { basics, extra };
 }
 function mealCounts(key) { let home = 0, off = 0; WEEK.forEach((k) => PLAN_SLOTS.forEach((s) => { const pm = planMeal(key, k, s); if (s === "diner" && !pm.recipe && !pm.off) return; pm.off ? off++ : home++; })); return { home, off }; }
@@ -803,6 +803,50 @@ function plainName(n) {
   t = t.replace(/\s{2,}/g, " ").trim();
   return t ? t.charAt(0).toLowerCase() === t.charAt(0) ? t : t : String(n || "");
 }
+/* ================= Slim samenvoegen: zelfde soort product → één (groot)verpakking =================
+   Per groep: basiseenheid, omrekening van receptheden, en AH-verpakkingen (bij benadering). */
+const CANON = [
+  { k: "ui", re: /^(gele |grote |middelgrote |kleine )?(ui|uien)$/i, n: "Uien", base: "st", per: { g: 1 / 150, kg: 1000 / 150 }, packs: [[7, "Uien 1 kg"], [3, "Uien 500 g"], [1, "Ui (los)"]] },
+  { k: "rui", re: /^rode (ui|uien)$/i, n: "Rode uien", base: "st", per: { g: 1 / 120 }, packs: [[4, "Rode uien 500 g"], [1, "Rode ui (los)"]] },
+  { k: "knof", re: /knoflook/i, n: "Knoflook", base: "teen", per: { st: 1, teentje: 1, teentjes: 1, teen: 1, tenen: 1, bol: 10 }, packs: [[10, "Knoflook (bol)"]] },
+  { k: "kip", re: /^(kip(dij)?(filet|filets|dijfilet|dijfilets)?(reepjes|blokjes|stukjes|stukken)?|kippendij(en|filet|filets)?|kipdijen)$/i, n: "Kipfilet", base: "g", per: { kg: 1000, st: 150, stuks: 150 }, packs: [[1000, "Kipfilet 1 kg"], [500, "Kipfilet 500 g"], [300, "Kipfilet 300 g"]] },
+  { k: "gehakt", re: /gehakt/i, n: "Rundergehakt mager", base: "g", per: { kg: 1000 }, packs: [[1000, "Rundergehakt 1 kg"], [500, "Rundergehakt 500 g"], [300, "Rundergehakt 300 g"]] },
+  { k: "zalm", re: /zalm/i, n: "Zalmfilet", base: "g", per: { st: 125, stuks: 125 }, packs: [[500, "Zalmfilet 4 stuks"], [250, "Zalmfilet 2 stuks"]] },
+  { k: "rijst", re: /(zilvervlies|basmati|pandan|witte |volkoren )?rijst$/i, n: "Zilvervliesrijst", base: "g", per: { kg: 1000 }, packs: [[1000, "Zilvervliesrijst 1 kg"], [500, "Zilvervliesrijst 500 g"]] },
+  { k: "pasta", re: /^(volkoren )?(spaghetti|penne|fusilli|macaroni|tagliatelle|pasta|farfalle|rigatoni)$/i, n: "Volkoren pasta", base: "g", per: { kg: 1000 }, packs: [[500, "Volkoren pasta 500 g"]] },
+  { k: "paprika", re: /^(rode |gele |groene )?paprika'?s?$/i, n: "Paprika's", base: "st", per: { g: 1 / 160 }, packs: [[3, "Paprika's 3 stuks"], [1, "Paprika (los)"]] },
+  { k: "wortel", re: /^(winter)?(wortel|wortels|peen|penen|waspeen)$/i, n: "Winterpeen", base: "g", per: { st: 150, kg: 1000 }, packs: [[1000, "Winterpeen 1 kg"], [500, "Winterpeen 500 g"]] },
+  { k: "broc", re: /broccoli/i, n: "Broccoli", base: "g", per: { st: 500, kg: 1000 }, packs: [[500, "Broccoli (1 stuk)"]] },
+  { k: "courg", re: /courgette/i, n: "Courgette", base: "st", per: { g: 1 / 300 }, packs: [[1, "Courgette"]] },
+  { k: "prei", re: /^prei$/i, n: "Prei", base: "st", per: { g: 1 / 250, stengel: 1, stengels: 1 }, packs: [[3, "Prei 3 stuks"], [1, "Prei (los)"]] },
+  { k: "citroen", re: /^citroen(en)?$/i, n: "Citroenen", base: "st", per: {}, packs: [[3, "Citroenen 3 stuks"], [1, "Citroen (los)"]] },
+  { k: "kokos", re: /kokosmelk/i, n: "Kokosmelk light", base: "ml", per: { l: 1000, blik: 400, el: 15 }, packs: [[400, "Kokosmelk 400 ml"]] },
+  { k: "room", re: /(kook|slag)?room$/i, n: "Kookroom light", base: "ml", per: { l: 1000, el: 15 }, packs: [[250, "Kookroom light 250 ml"]] },
+  { k: "passata", re: /passata|tomatenpassata/i, n: "Passata", base: "g", per: { ml: 1, kg: 1000 }, packs: [[500, "Passata 500 g"]] },
+  { k: "tblik", re: /(tomatenblokjes|polpa|gepelde tomaten|tomaten in blik)/i, n: "Tomatenblokjes", base: "g", per: { blik: 400, kg: 1000 }, packs: [[400, "Tomatenblokjes 400 g"]] },
+  { k: "kaas", re: /geraspte (kaas|belegen kaas|oude kaas)|^(geraspte )?(mozzarella|parmezaanse kaas|parmigiano reggiano)$/i, n: "Geraspte kaas 30+", base: "g", per: { kg: 1000 }, packs: [[175, "Geraspte kaas 175 g"]] },
+  { k: "ei", re: /^(ei|eieren|middelgrote eieren|grote eieren)$/i, n: "Eieren", base: "st", per: {}, packs: [[10, "Eieren 10 stuks"], [6, "Eieren 6 stuks"]] },
+  { k: "wrap", re: /wraps?|tortilla'?s?$/i, n: "Volkoren wraps", base: "st", per: {}, packs: [[8, "Volkoren wraps 8 stuks"]] },
+  { k: "melk", re: /^(halfvolle |volle )?melk$/i, n: "Halfvolle melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Halfvolle melk 1 L"]] },
+];
+const PROD_CANON = { ei: "ei", wrap: "wrap" };
+function canonOf(name, q, unit) {
+  const nm = String(name || "").toLowerCase().trim(); const g = CANON.find((c) => c.re.test(nm)); if (!g) return null;
+  const u = String(unit || "").toLowerCase().trim().replace(/\.$/, ""); let amt = Number(q);
+  if (!isFinite(amt) || q == null) amt = g.base === "st" ? 1 : NaN;
+  else if (!u || u === g.base || ((u === "stuk" || u === "stuks") && g.base === "st") || (u === "gram" && g.base === "g")) amt = amt;
+  else if (g.per[u] != null) amt = amt * g.per[u];
+  else return null; // unknown unit: keep separate
+  return isFinite(amt) ? { g, amt } : null;
+}
+// pick the packs with least waste, then fewest packs
+function packFor(g, need) {
+  const sizes = g.packs; let best = null;
+  const tryCombo = (combo) => { const tot = combo.reduce((a, [sz, , n]) => a + sz * n, 0); if (tot < need * 0.95) return; const waste = tot - need, cnt = combo.reduce((a, x) => a + x[2], 0); const score = waste / Math.max(need, 1) + 0.25 * (cnt - 1); if (!best || score < best.score - 1e-9) best = { score, waste, cnt, combo }; };
+  for (let a = 0; a <= 6; a++) for (let b = 0; b <= (sizes[1] ? 6 : 0); b++) for (let c = 0; c <= (sizes[2] ? 6 : 0); c++) { const combo = [[sizes[0][0], sizes[0][1], a]].concat(sizes[1] ? [[sizes[1][0], sizes[1][1], b]] : [], sizes[2] ? [[sizes[2][0], sizes[2][1], c]] : []).filter((x) => x[2] > 0); if (combo.length) tryCombo(combo); }
+  return best ? best.combo.map(([, label, n]) => ({ label, n })) : [{ label: g.n, n: 1 }];
+}
+const fmtNeed = (g, amt) => g.base === "g" ? (amt >= 1000 ? fmtQ(Math.round(amt / 100) / 10) + " kg" : fmtQ(Math.round(amt / 10) * 10) + " g") : g.base === "ml" ? fmtQ(Math.round(amt / 10) * 10) + " ml" : fmtQ(Math.round(amt * 10) / 10) + (g.base === "teen" ? " teentjes" : " stuks");
 /* ================= Boodschappen per recept doorlopen (swipe) =================
    Per kaart: kopen of al in huis, en per ingrediënt een ander AH-product kiezen (groter, kleiner, diepvries, goedkoper). */
 async function shopReview(key, off, onDone) {
@@ -813,9 +857,9 @@ async function shopReview(key, off, onDone) {
   const cards = [];
   res.forEach((r, i) => { if (r.status !== "fulfilled") return; const k = dins[i]; const rc = r.value; const f = (PERS() + (plan.extra[k] || 0)) / (rc.servings || 4);
     cards.push({ kind: "recipe", title: rc.title, sub: `${DAYNAME[k]} · ${PERS() + (plan.extra[k] || 0)} porties`, image: rc.image || days[k].image,
-      items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null })) }); });
-  cards.push({ kind: "basis", title: "Ontbijt, lunch en tussendoor", sub: "Uit jullie weekplan, in hele verpakkingen", emoji: "🥣", items: plan.basics.filter((b) => !b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q })) });
-  cards.push({ kind: "stock", title: "Voorraadkast", sub: "Alleen aanzetten wat op is", emoji: "🗄", items: plan.basics.filter((b) => b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "have", prod: null, raw: b.q })).concat(PANTRY.map((t) => ({ name: t, q: null, unit: "", state: "have", prod: null }))) });
+      items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null, src: k })) }); });
+  cards.push({ kind: "basis", title: "Ontbijt, lunch en tussendoor", sub: "Uit jullie weekplan, in hele verpakkingen", emoji: "🥣", items: plan.basics.filter((b) => !b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, pk: b.p, need: b.need })) });
+  cards.push({ kind: "stock", title: "Voorraadkast", sub: "Alleen aanzetten wat op is", emoji: "🗄", items: plan.basics.filter((b) => b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "have", prod: null, raw: b.q, pk: b.p, need: b.need })).concat(PANTRY.map((t) => ({ name: t, q: null, unit: "", state: "have", prod: null }))) });
   let i = 0;
   const qtxt = (it) => it.q != null ? `${fmtQ(it.q)} ${it.unit}`.trim() : "";
   const render = () => { const c = cards[i]; const nBuy = cards.reduce((a, x) => a + x.items.filter((y) => y.state === "buy").length, 0);
@@ -824,7 +868,7 @@ async function shopReview(key, off, onDone) {
         <div class="schead"><small>${esc(c.sub)}</small><h2>${esc(c.title)}</h2></div>
         <div class="slist">${c.items.map((it, n) => `<div class="srow ${it.state}" data-n="${n}"><button class="sname" data-edit="${n}"><b>${esc(it.prod ? it.prod.title : it.name)}</b><small>${esc(it.prod ? [it.prod.size, it.prod.now != null ? euro(it.prod.now) : ""].filter(Boolean).join(" · ") + " · tik om te wisselen" : [qtxt(it), "tik voor ander product"].filter(Boolean).join(" · "))}</small></button><button class="stog" data-t="${n}">${it.state === "buy" ? "Kopen" : "In huis"}</button></div><div class="spick" id="pick${n}"></div>`).join("") || '<p class="small mute">Niets nodig.</p>'}</div></div>
       <p class="tiny mute" style="text-align:center;margin-top:8px">Swipe of gebruik de knoppen · ${i + 1} van ${cards.length}</p>
-      <div class="grid2 wsbar"><button class="btn ghost" id="sPrev">${i ? "Vorige" : "Stoppen"}</button><button class="btn" id="sNext">${i < cards.length - 1 ? "Volgende" : `Klaar: ${nBuy} op de lijst`}</button></div>`;
+      <div class="grid2 wsbar"><button class="btn ghost" id="sPrev">${i ? "Vorige" : "Stoppen"}</button><button class="btn" id="sNext">${i < cards.length - 1 ? "Volgende" : "Samenvoegen"}</button></div>`;
     const el = $("#sheetBody");
     el.querySelector(".slist").onclick = async (e) => { const t = e.target.closest("[data-t]"); if (t) { const it = c.items[+t.dataset.t]; it.state = it.state === "buy" ? "have" : "buy"; render(); return; }
       const ed = e.target.closest("[data-edit]"); if (!ed) return; const n = +ed.dataset.edit, it = c.items[n]; const box = $("#pick" + n); if (box.innerHTML) { box.innerHTML = ""; return; }
@@ -838,13 +882,42 @@ async function shopReview(key, off, onDone) {
       } catch (er) { box.innerHTML = '<p class="small err">AH reageert even niet.</p>'; } };
       run(q0); };
     $("#sPrev").onclick = () => { if (i) { i--; render(); } else closeSheet(); };
-    $("#sNext").onclick = () => { if (i < cards.length - 1) { i++; render(); } else finish(); };
+    $("#sNext").onclick = () => { if (i < cards.length - 1) { i++; render(); } else summary(); };
     const sc = $("#scard"); let x0 = null; sc.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     sc.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (dx < -70 && i < cards.length - 1) { i++; render(); } else if (dx > 70 && i) { i--; render(); } }, { passive: true });
   };
-  const finish = () => { const agg = new Map();
-    cards.forEach((c) => c.items.forEach((it) => { if (it.state !== "buy") return; const k = it.prod ? "p" + it.prod.id : (it.name.toLowerCase() + "|" + it.unit); const x = agg.get(k) || { it, q: 0, n: 0 }; x.q += Number(it.q) || 0; x.n++; agg.set(k, x); }));
-    const t = Date.now(); const items = [...agg.values()].map(({ it, q, n }) => it.prod ? { id: newId(), t: `${it.prod.title} ${it.prod.size || ""}`.trim() + (n > 1 ? ` × ${n}` : ""), q: it.name, productId: it.prod.id, price: it.prod.now, bonus: it.prod.bonus, done: false, at: t + 1 } : { id: newId(), t: q ? `${it.name} (${fmtQ(q)} ${it.unit})`.replace(/\s+\)/, ")") : it.name, q: it.raw || it.name, done: false, at: t + 1 });
+  // Summary: merge everything that is the same kind of product into whole packs
+  let lines = null;
+  const buildLines = () => { const groups = new Map(), loose = new Map();
+    cards.forEach((c) => c.items.forEach((it) => { if (it.state !== "buy") return;
+      if (it.prod) { const k = "p" + it.prod.id; const x = loose.get(k) || { t: `${it.prod.title} ${it.prod.size || ""}`.trim(), q: it.name, prod: it.prod, n: 0, from: [] }; x.n++; loose.set(k, x); return; }
+      let cg = it.pk && PROD_CANON[it.pk] ? { g: CANON.find((g) => g.k === PROD_CANON[it.pk]), amt: it.need } : canonOf(it.name, it.q, it.unit);
+      if (cg && cg.g) { const x = groups.get(cg.g.k) || { g: cg.g, amt: 0, names: new Set(), from: new Set() }; x.amt += cg.amt; x.names.add(it.pk ? "ontbijt/lunch" : it.name); if (it.src) x.from.add(it.src); groups.set(cg.g.k, x); return; }
+      const k = it.name.toLowerCase() + "|" + it.unit; const x = loose.get(k) || { t: it.name, unit: it.unit, q: 0, raw: it.raw || it.name, n: 0, from: [] }; x.q += Number(it.q) || 0; x.n++; if (it.src) x.from.push(it.src); loose.set(k, x); }));
+    const out = [];
+    groups.forEach((x) => { const packs = packFor(x.g, x.amt); packs.forEach((pk, j) => out.push({ on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig · ${[...x.names].join(", ")}${x.from.size ? " (" + [...x.from].join(", ") + ")" : ""}` : "", prod: null })); });
+    loose.forEach((x) => out.push(x.prod ? { on: true, t: x.t + (x.n > 1 ? ` × ${x.n}` : ""), q: x.q, prod: x.prod } : { on: true, t: x.q ? `${x.t} (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : x.t, q: x.raw, merged: x.n > 1 ? `uit ${x.n} recepten` : "", prod: null }));
+    return out.sort((a, b) => (b.merged ? 1 : 0) - (a.merged ? 1 : 0) || a.t.localeCompare(b.t, "nl")); };
+  const summary = () => { if (!lines) lines = buildLines(); const n = lines.filter((l) => l.on).length;
+    $("#sheetBody").innerHTML = `<div class="rdots">${cards.map(() => '<i class="on"></i>').join("")}<i class="on"></i></div>
+      <h2>Samengevoegd</h2><p class="small mute">Zelfde soort product uit verschillende recepten is samengevoegd tot hele verpakkingen. Tik op een regel om een ander product te kiezen.</p>
+      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}` : l.t)}</b>${l.merged ? `<small>${esc(l.merged)}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
+      <div class="grid2 wsbar"><button class="btn ghost" id="sPrev">Vorige</button><button class="btn" id="sDone">Zet ${n} op de lijst</button></div>`;
+    const el = $("#sheetBody");
+    el.querySelector(".slist").onclick = async (e) => { const t = e.target.closest("[data-on]"); if (t) { lines[+t.dataset.on].on = !lines[+t.dataset.on].on; summary(); return; }
+      const ed = e.target.closest("[data-ed]"); if (!ed) return; const j = +ed.dataset.ed, l = lines[j]; const box = $("#lp" + j); if (box.innerHTML) { box.innerHTML = ""; return; }
+      const q0 = (l.q || l.t).replace(/\(.*?\)/g, "").replace(/×.*$/, "").trim();
+      const run = async (q) => { box.innerHTML = '<div class="skeleton" style="height:56px"></div>'; try { const d = await ahCall({ action: "products", q, size: 20, sort: "price" }); if (!sheetLive(g)) return;
+        box.innerHTML = `<form class="row spq"><input class="grow" value="${esc(q)}" aria-label="Zoek product"><button class="btn sm">Zoek</button></form><div class="chips"><button type="button" data-q="${esc(q)} groot">Grootverpakking</button><button type="button" data-q="${esc(q)} diepvries">Diepvries</button><button type="button" data-q="AH ${esc(q)}">Huismerk</button></div>` + d.products.slice(0, 6).map((p, k) => `<button class="prow" data-p="${k}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : "<span></span>"}<span class="mtxt"><span class="mt">${esc(p.title)}</span><span class="tiny mute">${esc(p.size || "")}${p.perUnit ? " · " + euro(p.perUnit) + (p.perUnitLabel ? "/" + esc(p.perUnitLabel) : "") : ""}</span>${p.bonus ? `<span class="bonus">${esc(p.bonusText || "Bonus")}</span>` : ""}</span><span class="pprice num">${euro(p.now)}</span></button>`).join("");
+        box.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); run(box.querySelector("input").value.trim()); };
+        box.querySelector(".chips").onclick = (ev) => { const qq = ev.target.dataset.q; if (qq) run(qq); };
+        box.onclick = (ev) => { const pb = ev.target.closest("[data-p]"); if (!pb) return; const n = (l.t.match(/× (\d+)$/) || [])[1]; l.prod = d.products[+pb.dataset.p]; l.mult = n ? +n : 1; l.on = true; summary(); };
+      } catch (er) { box.innerHTML = '<p class="small err">AH reageert even niet.</p>'; } };
+      run(q0); };
+    $("#sPrev").onclick = () => { lines = null; i = cards.length - 1; render(); };
+    $("#sDone").onclick = finish; };
+  const finish = () => { const t = Date.now();
+    const items = lines.filter((l) => l.on).map((l) => l.prod ? { id: newId(), t: `${l.prod.title} ${l.prod.size || ""}`.trim() + (l.mult > 1 ? ` × ${l.mult}` : ""), q: l.q, productId: l.prod.id, price: l.prod.now, bonus: l.prod.bonus, done: false, at: t + 1 } : { id: newId(), t: l.t, q: l.q, done: false, at: t + 1 });
     S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Lijst klaar: ${items.length} items`); if (onDone) setTimeout(() => onDone(items.length), 450); else { S.tab = "menu"; draw(); } };
   render();
 }
@@ -921,24 +994,24 @@ function weekStats(endDate = today()) {
   const best = days[scores.indexOf(Math.max(...scores))];
   return { now: kg(0, 7), prev: kg(7, 14), prot, train, avgScore: Math.round((scores.reduce((a, b) => a + b, 0) / 7) * 100), best };
 }
-function planWeekFlow(step = 1) {
-  const key = ritualKey(); const label = key === weekKey(1) ? "volgende week" : "deze week"; const days = daysOf(key);
+function planWeekFlow(step = 1, key0) {
+  const key = key0 || ritualKey(); const off = Math.round(dBetween(weekKey(0), key) / 7); const label = off === 1 ? "volgende week" : off === 0 ? "deze week" : weekLabel(off).split(" · ")[1]; const days = daysOf(key);
   if (step === 1) step = 2;
   const dots = `<div class="rdots">${[2, 3, 4].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
   const nav = (next, txt = "Volgende") => `<div class="grid2 wsbar">${step > 2 ? `<button class="btn ghost" id="rBack">Terug</button>` : `<button class="btn ghost" id="rClose">Later</button>`}<button class="btn" id="rNext">${txt}</button></div>`;
-  const bind = (el, next) => { const b = $("#rBack", el); if (b) b.onclick = () => planWeekFlow(step - 1); const c = $("#rClose", el); if (c) c.onclick = closeSheet; $("#rNext", el).onclick = next; };
+  const bind = (el, next) => { const b = $("#rBack", el); if (b) b.onclick = () => planWeekFlow(step - 1, key); const c = $("#rClose", el); if (c) c.onclick = closeSheet; $("#rNext", el).onclick = next; };
   if (step === 1) { const st = weekStats();
     openSheet(`${dots}<h2>Terugblik</h2><p class="small mute">Zo ging de afgelopen week. Daarna plannen we ${label}.</p>
       <div class="recapgrid" style="margin-top:14px"><div><b class="num">${st.now ? fmt1(st.now) : "–"}</b><span>gem. kg${st.now && st.prev ? ` <em class="${st.now <= st.prev ? "good" : "bad"}">${st.now - st.prev > 0 ? "+" : ""}${fmt1(st.now - st.prev)}</em>` : ""}</span></div><div><b class="num">${st.prot}/7</b><span>eiwitdagen</span></div><div><b class="num">${st.train}</b><span>trainingen</span></div></div>
       <div class="card flat small" style="margin-top:14px">${st.avgScore >= 70 ? "Sterke week. Houd dit ritme vast." : st.avgScore >= 40 ? `Prima basis. Beste dag: ${esc(nlDate(st.best))}. Wat maakte die dag makkelijk?` : "Lastige week, dat mag. Kies voor komende week één ding om op te focussen."}</div>
       <button class="link small" id="rCoach" style="margin-top:12px">Vraag de coach om een terugblik</button>${nav()}`, (el) => {
       $("#rCoach", el).onclick = () => { closeSheet(); S.tab = "coach"; draw(); ask("Geef me een korte terugblik op mijn afgelopen week (gewicht, eiwit, trainingen, trek) en één concreet focuspunt voor komende week."); };
-      bind(el, () => planWeekFlow(2)); }); return; }
+      bind(el, () => planWeekFlow(2, key)); }); return; }
   if (step === 2) {
     const has = WEEK.some((k) => days[k] && days[k].meal);
     const st = weekStats(); const recap = S.w.length || st.train || st.prot ? `<div class="recapline"><span>Vorige week</span><b>${st.now ? fmt1(st.now) + " kg" : "–"}${st.now && st.prev ? ` (${st.now - st.prev > 0 ? "+" : "−"}${fmt1(Math.abs(st.now - st.prev))})` : ""}</b><b>${st.prot}/7 eiwit</b><b>${st.train} trainingen</b></div>` : "";
     openSheet(`${dots}${recap}<h2>Avondeten ${label}</h2><p class="small mute">Houden (niks doen), wisselen ↻ of niet thuis.</p><div id="rDin" class="stack" style="gap:8px;margin-top:12px">${has ? "" : '<div class="skeleton" style="height:240px"></div>'}</div>${nav()}`, async (el) => {
-      bind(el, () => planWeekFlow(3));
+      bind(el, () => planWeekFlow(3, key));
       const paint = () => { const d = daysOf(key); const box = $("#rDin", el); if (!box) return; box.innerHTML = WEEK.map((k) => { const x = d[k] || {}; const off = !!x.dinnerOff;
         return `<div class="rrow${off ? " off" : ""}"><b class="rday">${k}</b>${x.image && !off ? `<img src="${esc(x.image)}" alt="">` : `<span class="si">${off ? "🚪" : "🍽"}</span>`}<span class="st"><b>${off ? "Niet thuis" : esc(x.meal || "Nog niets")}</b>${!off && x.kcal ? `<em>${fmt0(x.kcal)} kcal · ${fmt0(x.protein)} g eiwit</em>` : ""}</span><span class="racts">${off ? "" : `<button class="iconbtn sm" data-swap="${k}" aria-label="Wisselen">↻</button>`}<button class="offbtn${off ? " on" : ""}" data-off="${k}">${off ? "Toch thuis" : "Niet thuis"}</button></span></div>`; }).join(""); };
       if (!has) await proposeWeek(key, false, true); if (!sheetLive(sheetGen)) {} paint();
@@ -948,15 +1021,12 @@ function planWeekFlow(step = 1) {
     }); return; }
   if (step === 3) {
     const row = (k) => { const pm = planMeal(key, k, "lunch"); return `<div class="rrow"><b class="rday">${k}</b><span class="st"><b>${pm.off ? "Niemand thuis" : esc(pm.item ? pm.item.t : "")}</b></span><span class="racts">${SLOTS.map((x) => `<button class="whomini${!pm.off && pm.who.includes(x) ? " on" : ""}" data-d="${k}" data-w="${x}">${esc(nameOf(x).slice(0, 1))}</button>`).join("")}</span></div>`; };
-    openSheet(`${dots}<h2>Lunch en ontbijt</h2><p class="small mute">Wie neemt welke dag lunch van huis mee? Tik op een letter om iemand aan of uit te zetten. Ontbijt en tussendoor gaan uit van iedereen thuis; dat pas je per dag aan in Menu.</p><div id="rLun" class="stack" style="gap:8px;margin-top:12px">${WEEK.map(row).join("")}</div>${nav(null, "Boodschappen")}`, (el) => {
-      bind(el, () => { setWeekDays(key, (w) => { w.planned = true; }); shopReview(key, key === weekKey(1) ? 1 : 0, (n) => ritualDone(n)); });
+    openSheet(`${dots}<h2>Lunch en ontbijt</h2><p class="small mute">Wie neemt welke dag lunch van huis mee? Tik op een letter om iemand aan of uit te zetten. Ontbijt en tussendoor gaan uit van iedereen thuis; dat pas je per dag aan in Menu.</p><div id="rLun" class="stack" style="gap:8px;margin-top:12px">${WEEK.map(row).join("")}</div><button class="link small" id="rLock" style="margin-top:14px">Alleen vastzetten, boodschappen later</button>${nav(null, "Vastzetten + boodschappen")}`, (el) => {
+      bind(el, () => { setWeekDays(key, (w) => { w.planned = true; w.plannedAt = today(); }); shopReview(key, off, (n) => ritualDone(n)); });
+      const lo = $("#rLock", el); if (lo) lo.onclick = () => { setWeekDays(key, (w) => { w.planned = true; w.plannedAt = today(); }); closeSheet(); toast("Week vastgezet ✓"); };
       $("#rLun", el).onclick = (e) => { const b = e.target.closest("[data-w]"); if (!b) return; const k = b.dataset.d, w = b.dataset.w; const pm = planMeal(key, k, "lunch"); let who = pm.off ? [] : pm.who.slice(); who = who.includes(w) ? who.filter((x) => x !== w) : who.concat([w]);
         setMeal(key, k, "lunch", who.length ? { who, off: false } : { off: true, who: SLOTS }); setTimeout(() => { const r = $("#rLun", el); if (r) r.innerHTML = WEEK.map(row).join(""); }, 30); };
     }); return; }
-  if (step === 4) { const c = mealCounts(key);
-    openSheet(`${dots}<h2>Boodschappen</h2><p class="small mute">${c.home} maaltijden thuis${c.off ? `, ${c.off} niet thuis` : ""}. De lijst wordt berekend uit dit plan, in hele verpakkingen.</p>
-      <div class="card flat small" style="margin-top:12px">Je loopt recept voor recept langs (swipen mag): per ingrediënt kies je kopen of al in huis, en je kunt een ander AH-product kiezen: groter, kleiner, diepvries of goedkoper. Daarna in één tik naar je AH-app.</div>${nav(null, "Maak de lijst")}`, (el) => {
-      bind(el, () => { setWeekDays(key, (w) => { w.planned = true; }); shopReview(key, key === weekKey(1) ? 1 : 0, (n) => ritualDone(n)); }); }); }
 }
 function ritualDone(n) {
   openSheet(`<div style="text-align:center;padding:10px 0"><div style="font-size:44px">✅</div><h2 style="margin-top:6px">Week staat</h2><p class="small mute" style="margin-top:4px">${n} items op je boodschappenlijst.</p></div>
@@ -974,9 +1044,9 @@ function viewMenu() {
   const total = list.filter((x) => !x.done && x.price).reduce((a, b) => a + b.price, 0);
   $("#root").innerHTML = header("Menu", "Recepten uit Allerhande") + `
   <main class="pad view">
-    ${!weekPlanned(ritualKey()) ? `<button class="planbanner" id="planWeek"><span>🗓</span><span><b>Plan ${ritualKey() === weekKey(1) ? "volgende week" : "deze week"}</b><small>Terugblik, avondeten, lunch, boodschappen naar AH. 2 minuten.</small></span>${CHEV}</button>` : ""}
     <div class="weeknav"><button class="iconbtn" id="wPrev" aria-label="Vorige week" ${off <= -1 ? "disabled" : ""}>‹</button><div><b>${esc(weekLabel(off).split(" · ")[0])}</b><div class="tiny mute">${esc(weekLabel(off).split(" · ")[1])}</div></div><button class="iconbtn" id="wNext" aria-label="Volgende week" ${off >= 2 ? "disabled" : ""}>›</button></div>
     ${proposing[key] ? `<div class="card flat small" style="margin-bottom:10px">Voorstel maken uit Allerhande…</div>` : empty ? `<div class="card flat small" style="margin-bottom:10px">Nog geen menu voor deze week.<div class="row" style="margin-top:8px"><button class="btn sm" id="wPropose">Maak een voorstel</button></div></div>` : wk && wk.auto ? `<p class="tiny mute" style="margin:0 2px 8px">Avondeten is een voorstel: eiwitrijk, 500–700 kcal p.p., kindvriendelijk, elke dag anders.</p>` : ""}
+    ${off >= 0 ? (weekPlanned(key) ? `<div class="lockbar"><span>✓ Week vastgezet${wk && wk.plannedAt ? ` op ${esc(nlDate(wk.plannedAt, { day: "numeric", month: "short" }))}` : ""}</span><button class="link small" id="planWeek">Opnieuw doorlopen</button></div>` : `<button class="planbanner" id="planWeek"><span>🗓</span><span><b>Week doorlopen en vastzetten</b><small>Alle avondmaaltijden en lunches in één keer langs, samen. Daarna de boodschappen.</small></span>${CHEV}</button>`) : ""}
     <div class="daystrip" role="tablist">${WEEK.map((k) => { const dd = dateOf(key, k); const x = days[k] || {}; const offs = PLAN_SLOTS.filter((sl) => planMeal(key, k, sl).off).length;
       return `<button role="tab" class="dpill${k === sel ? " on" : ""}${dd === today() ? " today" : ""}" data-sel="${k}" aria-selected="${k === sel}"><span>${k}</span><b class="num">${new Date(dd + "T12:00:00").getDate()}</b><i class="${x.meal ? "has" : ""}${offs ? " off" : ""}"></i></button>`; }).join("")}</div>
     ${dayCard(key, sel)}
@@ -1004,7 +1074,7 @@ function viewMenu() {
   $("#wPrev").onclick = () => { S.mw = Math.max(-1, off - 1); S.md = S.mw === 0 ? wd : "ma"; draw(); };
   $("#wNext").onclick = () => { S.mw = Math.min(2, off + 1); S.md = S.mw === 0 ? wd : "ma"; draw(); };
   const wp = $("#wPropose"); if (wp) wp.onclick = () => proposeWeek(key);
-  const pw = $("#planWeek"); if (pw) pw.onclick = () => planWeekFlow(1);
+  const pw = $("#planWeek"); if (pw) pw.onclick = () => planWeekFlow(1, key);
   const wr = $("#wRedo"); if (wr) { let t; wr.onclick = () => { if (!wr.dataset.sure) { wr.dataset.sure = "1"; wr.textContent = "Hele week vervangen?"; wr.classList.add("warn"); t = setTimeout(() => { delete wr.dataset.sure; wr.textContent = "Nieuw menu"; wr.classList.remove("warn"); }, 3000); return; } clearTimeout(t); proposeWeek(key, true); }; }
   // next week: have a proposal ready without asking
   const nk = weekKey(1); if (S.menu && !autoTried[nk] && !proposing[nk] && !Object.keys(daysOf(nk)).length) { autoTried[nk] = true; proposeWeek(nk, false, true); }
