@@ -328,3 +328,7 @@ ol.steps li{margin-bottom:8px}
 .tw-hero .tw-img{transform:translateY(-17%)}
 .hstrip{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:10px 4px 2px}.hstrip b{color:var(--ink);font-size:15px}.hstrip .tiny{margin-left:auto}
 .btn.warn{background:var(--hot);color:#fff}
+.weeknav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.weeknav>div{text-align:center;flex:1}.weeknav b{font-size:16px}
+.iconbtn{width:40px;height:40px;border-radius:50%;background:var(--surface-2);color:var(--ink);font-size:22px;font-weight:700;display:grid;place-items:center;flex:none}
+.iconbtn:disabled{opacity:.3}
