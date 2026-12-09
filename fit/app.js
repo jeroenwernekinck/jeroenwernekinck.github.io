@@ -26,6 +26,9 @@ if (tabFromStore) S.tab = tabFromStore;
 
 /* ---------------- toast / sheet ---------------- */
 let toastT;
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function undoToast(msg, undo) { const t = $("#toast"); t.innerHTML = `${esc(msg)} <button class="tundo">Ongedaan</button>`; t.classList.add("show", "act"); clearTimeout(toastT); const b = t.querySelector(".tundo"); b.onclick = () => { undo(); t.classList.remove("show", "act"); }; toastT = setTimeout(() => t.classList.remove("show", "act"), 4000); }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2400); }
 let sheetGen = 0;
 function openSheet(html, onMount) {
@@ -308,26 +311,26 @@ const STAPLES = Object.values(PROD).map((x) => x.n);
 // Catalog: everything here is made from PROD, max ±5 min on weekdays.
 const MEALS = {
   ontbijt: [
-    { id: "o1", t: "Skyr-bowl met havermout en rood fruit", p: 33, k: 380, prep: "2 min", ing: { skyr: 250, haver: 40, fruit: 75 } },
-    { id: "o2", t: "2 volkoren boterhammen met kaas + 2 eieren", p: 32, k: 430, prep: "3 min", tip: "Kook op zondag eieren voor de hele week", ing: { brood: 2, kaas: 2, ei: 2 } },
-    { id: "o3", t: "Overnight oats met skyr en banaan", p: 30, k: 400, prep: "0 min", tip: "Avond ervoor 2 min in een bakje", ing: { skyr: 200, haver: 50, banaan: 1 } },
-    { id: "o4", t: "Omelet met tomaatjes + 1 boterham", p: 27, k: 340, prep: "8 min", ing: { ei: 3, tomaat: 100, brood: 1 } },
+    { id: "o1", e: "🥣", t: "Skyr-bowl met havermout en rood fruit", p: 33, k: 380, prep: "2 min", ing: { skyr: 250, haver: 40, fruit: 75 } },
+    { id: "o2", e: "🍞", t: "2 volkoren boterhammen met kaas + 2 eieren", p: 32, k: 430, prep: "3 min", tip: "Kook op zondag eieren voor de hele week", ing: { brood: 2, kaas: 2, ei: 2 } },
+    { id: "o3", e: "🫙", t: "Overnight oats met skyr en banaan", p: 30, k: 400, prep: "0 min", tip: "Avond ervoor 2 min in een bakje", ing: { skyr: 200, haver: 50, banaan: 1 } },
+    { id: "o4", e: "🍳", t: "Omelet met tomaatjes + 1 boterham", p: 27, k: 340, prep: "8 min", ing: { ei: 3, tomaat: 100, brood: 1 } },
   ],
   snack1: [
-    { id: "s1", t: "Banaan + gekookt ei", p: 7, k: 170, prep: "0 min", ing: { banaan: 1, ei: 1 } },
-    { id: "s2", t: "Magere kwark met rood fruit", p: 18, k: 150, prep: "1 min", ing: { kwark: 200, fruit: 50 } },
-    { id: "s3", t: "Appel + 2 plakjes kaas", p: 10, k: 190, prep: "0 min", ing: { appel: 1, kaas: 2 } },
+    { id: "s1", e: "🍌", t: "Banaan + gekookt ei", p: 7, k: 170, prep: "0 min", ing: { banaan: 1, ei: 1 } },
+    { id: "s2", e: "🫐", t: "Magere kwark met rood fruit", p: 18, k: 150, prep: "1 min", ing: { kwark: 200, fruit: 50 } },
+    { id: "s3", e: "🍎", t: "Appel + 2 plakjes kaas", p: 10, k: 190, prep: "0 min", ing: { appel: 1, kaas: 2 } },
   ],
   lunch: [
-    { id: "l1", t: "Kipwraps met hüttenkäse en komkommer", p: 35, k: 450, prep: "4 min", ing: { wrap: 2, kip: 4, hut: 75, komk: 0.25 } },
-    { id: "l2", t: "3 boterhammen: kipfilet, kaas, hüttenkäse + tomaatjes", p: 34, k: 480, prep: "4 min", ing: { brood: 3, kip: 2, kaas: 1, hut: 50, tomaat: 100 } },
-    { id: "l3", t: "Tonijnwrap met hüttenkäse, tomaat en komkommer", p: 38, k: 430, prep: "4 min", ing: { wrap: 2, tonijn: 1, hut: 50, tomaat: 75, komk: 0.25 } },
-    { id: "l4", t: "Restje avondeten van gisteren", p: 30, k: 500, prep: "0 min", tip: "Kookt de dag ervoor automatisch een portie extra", ing: {}, leftover: true },
+    { id: "l1", e: "🌯", t: "Kipwraps met hüttenkäse en komkommer", p: 35, k: 450, prep: "4 min", ing: { wrap: 2, kip: 4, hut: 75, komk: 0.25 } },
+    { id: "l2", e: "🥪", t: "3 boterhammen: kipfilet, kaas, hüttenkäse + tomaatjes", p: 34, k: 480, prep: "4 min", ing: { brood: 3, kip: 2, kaas: 1, hut: 50, tomaat: 100 } },
+    { id: "l3", e: "🐟", t: "Tonijnwrap met hüttenkäse, tomaat en komkommer", p: 38, k: 430, prep: "4 min", ing: { wrap: 2, tonijn: 1, hut: 50, tomaat: 75, komk: 0.25 } },
+    { id: "l4", e: "♻️", t: "Restje avondeten van gisteren", p: 30, k: 500, prep: "0 min", tip: "Kookt de dag ervoor automatisch een portie extra", ing: {}, leftover: true },
   ],
   snack2: [
-    { id: "s4", t: "Hüttenkäse met cherrytomaatjes", p: 17, k: 140, prep: "1 min", ing: { hut: 150, tomaat: 100 } },
-    { id: "s5", t: "Magere kwark met kaneel", p: 18, k: 140, prep: "1 min", ing: { kwark: 200 } },
-    { id: "s6", t: "2 gekookte eieren + komkommer", p: 13, k: 160, prep: "0 min", ing: { ei: 2, komk: 0.25 } },
+    { id: "s4", e: "🍅", t: "Hüttenkäse met cherrytomaatjes", p: 17, k: 140, prep: "1 min", ing: { hut: 150, tomaat: 100 } },
+    { id: "s5", e: "🥄", t: "Magere kwark met kaneel", p: 18, k: 140, prep: "1 min", ing: { kwark: 200 } },
+    { id: "s6", e: "🥚", t: "2 gekookte eieren + komkommer", p: 13, k: 160, prep: "0 min", ing: { ei: 2, komk: 0.25 } },
   ],
   koffie: [
     { t: "Kop zwarte thee (Engelse melange): cafeïne zonder koffiesmaak", p: 0, k: 2 },
@@ -387,7 +390,7 @@ function foodOf(d) { return ((S.c[d] || {}).food || []); }
 function totals(d) { return foodOf(d).reduce((a, f) => ({ p: a.p + (f.p || 0), k: a.k + (f.k || 0) }), { p: 0, k: 0 }); }
 function saveFood(list) {
   const d = today(), path = `p/${S.slot}/c/${d}`; const p = P(); const t = list.reduce((a, f) => ({ p: a.p + (f.p || 0), k: a.k + (f.k || 0) }), { p: 0, k: 0 });
-  const body = Object.assign({}, S.c[d] || {}, { date: d, food: list }); if (p.protein) body.prot = t.p >= p.protein;
+  const body = Object.assign({}, S.c[d] || {}, { date: d, food: list }); if (p.protein && t.p >= p.protein) body.prot = true;
   S.c[d] = body; save(path, body); renderLite();
 }
 const hm = (s) => { const [a, b] = s.split(":").map(Number); return a * 60 + b; };
@@ -419,6 +422,7 @@ function itemDone(x, d = today()) {
   const c = S.c[d] || {};
   if (x.slot) { if (foodOf(d).some((f) => f.slot === x.slot)) return true; if (PLAN_SLOTS.includes(x.slot)) { const pm = myPlan(x.slot, d); if (pm.off || pm.mine === false) return "skip"; } return false; }
   if (x.close) return c.kcal !== undefined && c.nosnack !== undefined;
+  if (x.k === "move") return !!c.move || S.t.some((t) => t.date === d);
   return !!c[x.k];
 }
 function itemText(x) {
@@ -429,7 +433,7 @@ function itemText(x) {
     if (x.slot === "koffie") return { title: "Energiedip?", sub: `${pm.item.t}. ${x.note}` };
     if (x.slot === "avond") return { title: "Avond", sub: pm.item.t };
     if (pm.off || pm.mine === false) return { title: SLOTNAME[x.slot], sub: "Niet thuis gepland · tik om te loggen wat je at" };
-    return { title: SLOTNAME[x.slot], sub: `${pm.item.t} · ${pm.item.p} g eiwit · ${pm.item.prep}` }; }
+    return { title: SLOTNAME[x.slot], sub: `${pm.item.t} · ${pm.item.p} g eiwit${pm.item.prep === "0 min" ? "" : " · " + pm.item.prep}` }; }
   return { title: x.title, sub: x.sub };
 }
 function nextIdx(items) { const n = nowMin(); let i = items.findIndex((x) => !itemDone(x) && hm(x.t) + 90 >= n); return i; }
@@ -444,7 +448,7 @@ function meterHTML() {
 function nowHTML(items) {
   const i = nextIdx(items); if (i < 0) return `<div class="nowcard"><span class="tiny">Klaar voor vandaag</span><h3>Alles gedaan of voorbij. Lekker slapen.</h3></div>`;
   const x = items[i], tx = itemText(x); const late = hm(x.t) < nowMin();
-  const btn = x.start ? `<button class="btn sm lime" data-start="${x.start}">Start</button>` : x.slot ? `<button class="btn sm lime" data-tl="${i}">${x.slot === "diner" && x.meal && x.meal.recipeId ? "Recept" : "Log"}</button>` : `<button class="btn sm lime" data-tl="${i}">${x.close ? "Afsluiten" : "Gedaan"}</button>`;
+  const btn = x.start ? `<button class="btn sm lime" data-start="${x.start}">Start</button>` : x.slot ? `<button class="btn sm lime" data-tl="${i}">${x.slot === "diner" && x.meal && x.meal.recipeId && !x.meal.dinnerOff ? "Recept" : "Log"}</button>` : `<button class="btn sm lime" data-tl="${i}">${x.close ? "Afsluiten" : "Gedaan"}</button>`;
   return `<div class="nowcard"><span class="tiny">${late ? "Nu" : "Straks om " + x.t}</span><div class="row" style="justify-content:space-between;gap:12px;align-items:center"><div style="min-width:0"><h3>${esc(tx.title)}</h3><p class="small">${esc(tx.sub)}</p></div>${btn}</div></div>`;
 }
 function tlHTML(items) {
@@ -455,13 +459,16 @@ function tlHTML(items) {
 function paintToday() {
   const items = dayPlan(); const a = $("#nowBox"), b = $("#tl"), m = $("#meter");
   if (a) a.innerHTML = nowHTML(items); if (b) b.innerHTML = tlHTML(items); if (m) m.innerHTML = meterHTML(); paintRing();
+  const hp = $("#heroProt"); if (hp) hp.textContent = fmt0(totals(today()).p);
 }
 function onTimeline(i) {
   const items = dayPlan(), x = items[i]; if (!x) return;
   if (x.slot) { mealSheet(x); return; }
   if (x.close) { closeDaySheet(); return; }
-  if (x.k === "weigh" && !S.w.find((w) => w.date === today())) { weighSheet(); return; }
-  if (navigator.vibrate) navigator.vibrate(8); saveCheck(x.k, !(S.c[today()] || {})[x.k]);
+  if (x.k === "weigh") { weighSheet(); return; }
+  if (x.k === "move" && x.title && !itemDone(x)) { workoutSheet(x.title.replace(/\s*\d{1,2}[:.]\d{2}/, "")); return; }
+  const was = !!(S.c[today()] || {})[x.k]; if (navigator.vibrate) navigator.vibrate(8); saveCheck(x.k, !was);
+  undoToast(was ? "Teruggezet" : `${x.title} ✓`, () => saveCheck(x.k, was));
 }
 function mealSheet(x) {
   const d = today(); const pm = myPlan(x.slot, d); const isPlan = PLAN_SLOTS.includes(x.slot);
@@ -470,8 +477,8 @@ function mealSheet(x) {
   const got = x.slot === "extra" ? [] : foodOf(d).filter((f) => f.slot === x.slot);
   openSheet(`<h2>${esc(SLOTNAME[x.slot])}</h2>
     ${got.length ? `<div class="card flat small" style="margin-top:10px">✓ Gelogd: ${got.map((f) => esc(f.t)).join(" + ")} <button class="link small" id="mUndo">Weghalen</button></div>` : ""}
-    ${planned ? `<div class="planned"><small>Gepland</small><b>${esc(planned.t)}</b><span class="tiny mute">${planned.p} g eiwit · ${planned.k} kcal</span><button class="btn block" id="mAte" style="margin-top:10px">Gegeten zoals gepland</button>${x.slot === "diner" && pm.recipe && pm.recipe.recipeId ? `<button class="btn ghost block" id="mRecipe" style="margin-top:8px">Bekijk recept</button>` : ""}</div>` : isPlan ? `<p class="small mute" style="margin-top:8px">${pm.off || pm.mine === false ? "Niet thuis gepland. Wat at je?" : "Niets gepland."}</p>` : ""}
-    ${others.length ? `<div class="section-title" style="margin-top:14px"><h3>${planned ? "Toch iets anders" : "Kies"}</h3></div><div class="stack" style="gap:8px" id="mOpts">${others.map((o, n) => `<button class="mopt" data-o="${n}"><span><b>${esc(o.t)}</b></span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>` : ""}
+    ${planned ? `<div class="planned"><small>Gepland</small><b>${esc(planned.t)}</b><span class="tiny mute">${planned.p} g eiwit · ${planned.k} kcal</span><button class="btn block" id="mAte" style="margin-top:10px">${got.length ? "Vervang door gepland" : "Gegeten zoals gepland"}</button>${x.slot === "diner" && pm.recipe && pm.recipe.recipeId ? `<button class="btn ghost block" id="mRecipe" style="margin-top:8px">Bekijk recept</button>` : ""}</div>` : isPlan ? `<p class="small mute" style="margin-top:8px">${pm.off || pm.mine === false ? "Niet thuis gepland. Wat at je?" : "Niets gepland."}</p>` : ""}
+    ${others.length ? `<div class="section-title" style="margin-top:14px"><h3>${planned ? "Toch iets anders" : x.slot === "avond" ? "Wat neem je?" : "Wat at je?"}</h3></div><div class="stack" style="gap:8px" id="mOpts">${others.map((o, n) => `<button class="mopt" data-o="${n}"><span><b>${esc(o.t)}</b></span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>` : ""}
     <details style="margin-top:14px"${!planned && !others.length ? " open" : ""}><summary class="link">Zelf invullen</summary>
     <form id="mF" class="stack" style="gap:6px;margin-top:8px"><input id="mT" placeholder="Wat at je?" required><div class="grid2"><input id="mP" type="number" inputmode="numeric" placeholder="Eiwit (g)"><input id="mK" type="number" inputmode="numeric" placeholder="kcal"></div><button class="btn block">Loggen</button></form></details>
     ${isPlan ? `<button class="link small" id="mPlan" style="margin-top:14px">Plan voor vandaag aanpassen</button>` : ""}`, (el) => {
@@ -493,8 +500,8 @@ function closeDaySheet() {
     let k = c.kcal, s = c.nosnack;
     const seg = (id, set) => { $(id, el).onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; set(b.dataset.v === "1"); $(id, el).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); }; };
     seg("#cK", (v) => (k = v)); seg("#cS", (v) => (s = v));
-    if (k === undefined && t.k) k = t.k <= p.kcal;
-    $("#cDone", el).onclick = () => { const d = today(); const body = Object.assign({}, S.c[d] || {}, { date: d, kcal: !!k, nosnack: !!s }); S.c[d] = body; save(`p/${S.slot}/c/${d}`, body); closeSheet(); toast(k && s ? "Sterke dag. Tot morgen." : "Genoteerd. Morgen weer een kans."); renderLite(); };
+    if (k === undefined && t.k) { k = t.k <= p.kcal; $("#cK", el).querySelectorAll("button").forEach((x) => x.classList.toggle("on", (x.dataset.v === "1") === k)); }
+    $("#cDone", el).onclick = () => { if (k === undefined || s === undefined) { toast("Beantwoord beide vragen even"); return; } const d = today(); const body = Object.assign({}, S.c[d] || {}, { date: d, kcal: !!k, nosnack: !!s }); S.c[d] = body; save(`p/${S.slot}/c/${d}`, body); closeSheet(); toast(k && s ? "Sterke dag. Tot morgen." : "Genoteerd. Morgen weer een kans."); renderLite(); };
   });
 }
 // Craving help: different every time, based on time of day, what is left today and the person's own patterns
@@ -560,16 +567,16 @@ function viewToday() {
   const st = stepsToday(); const hs = S.h[today()] && S.h[today()].steps;
   $("#root").innerHTML = header((h < 12 ? "Goedemorgen " : h < 18 ? "Goedemiddag " : "Goedenavond ") + p.name, new Date().toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })) + `
   <main class="pad view">
-    ${ios && !standalone ? `<div class="card flat small" style="margin-bottom:12px">Tip: tik op <b>Deel</b> en kies <b>Zet op beginscherm</b>. Dan werkt Buikbende als een echte app.</div>` : ""}
+    ${ios && !standalone && !lsGet("bb-tipA2HS") ? `<div class="card flat small row" style="margin-bottom:12px;justify-content:space-between;flex-wrap:nowrap"><span>Tik op <b>Deel</b> → <b>Zet op beginscherm</b>. Dan werkt Buikbende als een echte app.</span><button class="x" id="tipX" aria-label="Sluiten">×</button></div>` : ""}
     <section class="hero">
       <div class="hero-grid">
-        <div class="ring">${ringSVG()}<div class="center"><div><b id="ringTxt" class="num">0/0</b><span>vandaag</span></div></div></div>
+        <div class="ring">${ringSVG()}<div class="center"><div><b id="ringTxt" class="num">0/0</b><span>gewoontes</span></div></div></div>
         <div class="stack" style="gap:12px">
-          <span class="chip" style="justify-self:start">${p.goal === "sixpack" ? "Sixpack" : p.goal === "afvallen" ? "Afvallen" : "Fitter"} · ${esc(nlDate(p.goalDate || "2027-04-30", { day: "numeric", month: "short" }))}</span>
+          <span class="chip" style="justify-self:start">${p.goal === "sixpack" ? "Sixpack" : p.goal === "afvallen" ? "Afvallen" : "Fitter"} · nog ${Math.max(0, left)} dagen</span>
           <div class="kpis">
             <div class="kpi"><b class="num">${lw ? fmt1(lw.kg) : "–"}</b><span>kg nu</span></div>
-            <div class="kpi"><b class="num">${lw && start ? (lw.kg - start > 0 ? "+" : "") + fmt1(lw.kg - start) : "–"}</b><span>verschil</span></div>
-            <div class="kpi"><b class="num">${Math.max(0, left)}</b><span>dagen</span></div>
+            <div class="kpi"><b class="num">${lw && start ? (lw.kg - start > 0 ? "+" : "") + fmt1(lw.kg - start) : "–"}</b><span>sinds start</span></div>
+            <div class="kpi"><b class="num" id="heroProt">${fmt0(totals(today()).p)}</b><span>van ${fmt0(p.protein)}g eiwit</span></div>
           </div>
         </div>
       </div>
@@ -592,19 +599,22 @@ function viewToday() {
   };
   $("#stepsIn").addEventListener("change", (e) => saveCheck("steps", num(e.target.value)));
   $("#sosBtn").onclick = sosSheet;
+  const tx = $("#tipX"); if (tx) tx.onclick = () => { lsSet("bb-tipA2HS", "1"); tx.parentElement.remove(); };
 }
 function duoCard(s) {
   const p = S.profiles[s]; if (!p) return `<div class="card"><h3>${esc(nameOf(s))}</h3><p class="small mute">Nog geen intake</p></div>`;
   const lk = S.latest[s], sw = num(p.startWeight), gw = num(p.goalWeight);
   const pct = lk && sw && gw && sw !== gw ? Math.max(0, Math.min(100, Math.round(((sw - lk) / (sw - gw)) * 100))) : 0;
   const showKg = s === S.slot || p.share === "all";
-  return `<div class="card"><h3>${esc(p.name)}</h3><p class="small mute num" style="margin-top:2px">${pct}% van de route${showKg && lk ? " · " + fmt1(lk) + " kg" : ""}</p><div class="prog"><i style="width:${pct}%"></i></div></div>`;
+  return `<div class="card"><h3>${esc(p.name)}</h3><p class="small mute num" style="margin-top:2px">${pct}% van de route${showKg && lk ? " · " + fmt1(lk) + " kg" : ""}</p><div class="prog ok"><i style="width:${pct}%"></i></div></div>`;
 }
 function weighSheet() {
   openSheet(`<h2>Wegen</h2><p class="small mute">Na het plassen, vóór ontbijt, zonder kleren.</p>
-  <form id="wf"><div class="grid2"><div><label class="f" for="w_kg">Gewicht (kg)</label><input id="w_kg" type="number" step="0.1" inputmode="decimal" required></div><div><label class="f" for="w_waist">Buikomvang (cm)</label><input id="w_waist" type="number" step="0.5" inputmode="decimal" placeholder="optioneel"></div></div>
+  <form id="wf"><div class="grid2"><div><label class="f" for="w_kg">Gewicht (kg)</label><div class="kgstep"><button type="button" data-d="-0.1">−</button><input id="w_kg" type="number" step="0.1" inputmode="decimal" required><button type="button" data-d="0.1">+</button></div></div><div><label class="f" for="w_waist">Buikomvang (cm)</label><input id="w_waist" type="number" step="0.5" inputmode="decimal" placeholder="optioneel"></div></div>
   <label class="f" for="w_date">Datum</label><input id="w_date" type="date" value="${today()}">
   <p style="margin-top:16px"><button class="btn block">Opslaan</button></p></form>`, (el) => {
+    const tw = S.w.find((x) => x.date === today()), lw0 = tw || lastW(); if (lw0) { $("#w_kg", el).value = String(lw0.kg); if (tw && tw.waist) $("#w_waist", el).value = tw.waist; }
+    el.querySelector(".kgstep").onclick = (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const i = $("#w_kg", el); i.value = (Math.round(((num(i.value) || 80) + +b.dataset.d) * 10) / 10).toFixed(1); };
     setTimeout(() => $("#w_kg", el).focus(), 350);
     $("#wf", el).onsubmit = (e) => { e.preventDefault(); const d = $("#w_date", el).value || today(), kg = num($("#w_kg", el).value); if (kg == null) return; const body = { date: d, kg, at: Date.now() }; const wa = num($("#w_waist", el).value); if (wa) body.waist = wa;
       S.w = S.w.filter((x) => x.date !== d).concat([body]).sort((a, b) => (a.date < b.date ? -1 : 1)); save(`p/${S.slot}/w/${d}`, body); if (d === today()) saveCheck("weigh", true); closeSheet(); toast("Gewicht opgeslagen"); };
@@ -619,21 +629,30 @@ function viewProgress() {
   const steps = days.map((d) => Math.max((S.h[d] && S.h[d].steps) || 0, (S.c[d] && S.c[d].steps) || 0));
   const maxS = Math.max(p.steps || 8000, ...steps);
   const sleep = days.map((d) => S.h[d] && S.h[d].sleepHours).filter(Boolean); const avgSleep = sleep.length ? sleep.reduce((a, b) => a + b, 0) / sleep.length : null;
+  const wkDays = []; for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); wkDays.push(ymd(d)); }
+  const protDays = wkDays.filter((d) => (S.c[d] && S.c[d].prot) || (((S.c[d] || {}).food || []).reduce((a, f) => a + (f.p || 0), 0) >= (p.protein || 999))).length;
+  const trainDays = wkDays.filter((d) => trainedOn(d)).length;
+  const prev = S.w.filter((x) => { const n = dBetween(x.date, today()); return n >= 7 && n < 14; }); const prevAvg = prev.length ? prev.reduce((a, b) => a + b.kg, 0) / prev.length : null;
+  let streak = 0; for (let i = 0; i < 120; i++) { const d = new Date(); d.setDate(d.getDate() - i); const k = ymd(d); if (k < (p.startDate || "2000")) break; const sc = dayScore(k).pct; if (sc >= 0.6) streak++; else if (i > 0) break; }
   $("#root").innerHTML = header("Voortgang", "Week " + WK() + " van je schema") + `
   <main class="pad view">
+    <div class="card recap"><div class="row" style="justify-content:space-between"><h3>Afgelopen 7 dagen</h3>${streak > 1 ? `<span class="chip">🔥 ${streak} dagen op rij</span>` : ""}</div>
+      <div class="recapgrid">
+        <div><b class="num">${avg ? fmt1(avg) : "–"}</b><span>gem. kg${avg && prevAvg ? ` <em class="${avg <= prevAvg ? "good" : "bad"}">${avg - prevAvg > 0 ? "+" : ""}${fmt1(avg - prevAvg)}</em>` : ""}</span></div>
+        <div><b class="num">${protDays}/7</b><span>eiwitdagen</span></div>
+        <div><b class="num">${trainDays}</b><span>trainingen</span></div>
+        <div><b class="num">${steps.filter(Boolean).length ? fmt0(steps.reduce((a, b) => a + b, 0) / Math.max(1, steps.filter(Boolean).length)) : "–"}</b><span>stappen gem.</span></div>
+        <div><b class="num">${waist ? fmt1(waist.waist) : "–"}</b><span>buikomvang cm</span></div>
+        <div><b class="num">${avgSleep ? fmt1(avgSleep) : "–"}</b><span>uur slaap</span></div>
+      </div></div>
     <div class="card"><div class="row" style="justify-content:space-between"><div><div class="tiny mute">Gewicht</div><h2 class="num">${lw ? fmt1(lw.kg) + " kg" : "Nog niet gewogen"}</h2></div><button class="btn sm" id="weighBtn">Wegen</button></div>
       <div class="fig" id="fig" style="margin-top:10px"></div><p class="tiny mute" id="figNote" style="margin-top:8px"></p></div>
-    <div class="grid3" style="margin-top:12px">
-      <div class="card"><div class="tiny mute">Gem. 7 dagen</div><b class="num" style="font:800 20px Archivo,sans-serif">${avg ? fmt1(avg) : "–"}</b></div>
-      <div class="card"><div class="tiny mute">Buikomvang</div><b class="num" style="font:800 20px Archivo,sans-serif">${waist ? fmt1(waist.waist) + " cm" : "–"}</b></div>
-      <div class="card"><div class="tiny mute">Slaap gem.</div><b class="num" style="font:800 20px Archivo,sans-serif">${avgSleep ? fmt1(avgSleep) + " u" : "–"}</b></div>
-    </div>
     <div class="section-title"><h2>Stappen</h2><span class="tiny mute">Doel ${fmt0(p.steps || 8000)}</span></div>
-    <div class="card"><div class="bars">${days.map((d, i) => `<div class="${d === today() ? "today" : ""}"><span class="num tiny">${steps[i] ? (steps[i] / 1000).toFixed(1) + "k" : ""}</span><i style="height:${Math.max(3, (steps[i] / maxS) * 100)}%"></i><span>${WD[parse(d).getDay()]}</span></div>`).join("")}</div></div>
+    <div class="card"><div class="bars">${days.map((d, i) => `<div class="${d === today() ? "today" : ""}"><span class="num tiny">${steps[i] ? (steps[i] / 1000).toFixed(1).replace(".", ",") + "k" : ""}</span><i style="height:${Math.max(3, (steps[i] / maxS) * 100)}%"></i><span>${WD[parse(d).getDay()]}</span></div>`).join("")}</div></div>
     <div class="section-title"><h2>Trainingen</h2><button class="link" id="addT">+ Toevoegen</button></div>
     <div class="card" style="padding:4px 16px"><ul class="list" id="tList">${S.t.slice(0, 15).map((x) => `<li><div><div style="font-weight:600">${esc(x.type)}</div><div class="tiny mute">${esc(nlDate(x.date))}${x.note ? " · " + esc(x.note) : ""}</div></div><div class="row" style="flex:none"><span class="num small">${esc(x.min || "")}′</span><button class="x" data-del="${esc(x.id)}" aria-label="Verwijder">×</button></div></li>`).join("") || '<li class="mute small">Nog geen trainingen.</li>'}</ul></div>
     <div class="section-title"><h2>Laatste 8 weken</h2></div>
-    <div class="card"><div class="heat" id="heat"></div><p class="tiny mute" style="margin-top:10px">Elk vakje is een dag. Hoe voller, hoe meer gelukt.</p></div>
+    <div class="card"><div class="heatlab">${["ma", "di", "wo", "do", "vr", "za", "zo"].map((x) => `<span>${x}</span>`).join("")}</div><div class="heat" id="heat"></div><p class="tiny mute" style="margin-top:10px">Elk vakje is een dag sinds je start. Hoe voller, hoe meer gewoontes gelukt.</p></div>
     <div class="section-title"><h2>Metingen</h2></div>
     <div class="card" style="padding:4px 16px"><ul class="list">${S.w.slice().reverse().slice(0, 20).map((x) => `<li><span>${esc(nlDate(x.date))}</span><span class="num"><b>${fmt1(x.kg)}</b> kg${x.waist ? " · " + fmt1(x.waist) + " cm" : ""}</span><button class="x" data-delw="${esc(x.date)}" aria-label="Verwijder">×</button></li>`).join("") || '<li class="mute small">Nog geen metingen.</li>'}</ul></div>
   </main>`;
@@ -644,10 +663,11 @@ function viewProgress() {
     const dw = e.target.dataset.delw; if (dw) { S.w = S.w.filter((x) => x.date !== dw); remove(`p/${S.slot}/w/${dw}`); draw(); }
   };
 }
-function workoutSheet() {
-  openSheet(`<h2>Training toevoegen</h2><form id="tf"><label class="f" for="t_type">Soort</label><select id="t_type"><option>HYROX (Volt)</option><option>HIIT (Volt)</option><option>Strength &amp; Endurance (Volt)</option><option>Hardlopen</option><option>Core thuis</option><option>Wandelen</option><option>Les of training</option><option>Anders</option></select>
+function workoutSheet(pre) {
+  openSheet(`<h2>${pre ? "Training loggen" : "Training toevoegen"}</h2>${pre ? `<p class="small mute">${esc(pre)}</p>` : ""}<form id="tf"><label class="f" for="t_type">Soort</label><select id="t_type"><option>HYROX (Volt)</option><option>HIIT (Volt)</option><option>Strength &amp; Endurance (Volt)</option><option>Hardlopen</option><option>Core thuis</option><option>Wandelen</option><option>Les of training</option><option>Anders</option></select>
   <div class="grid2"><div><label class="f" for="t_date">Datum</label><input id="t_date" type="date" value="${today()}"></div><div><label class="f" for="t_min">Minuten</label><input id="t_min" type="number" inputmode="numeric" value="45"></div></div>
-  <label class="f" for="t_note">Notitie</label><input id="t_note" placeholder="bijv. 4,5 km, zwaar, lekker"><p style="margin-top:16px"><button class="btn block">Toevoegen</button></p></form>`, (el) => {
+  <label class="f" for="t_note">Notitie</label><input id="t_note" placeholder="bijv. 4,5 km, zwaar, lekker"><p style="margin-top:16px"><button class="btn block">Gedaan</button></p></form>`, (el) => {
+    if (pre) { const sel = $("#t_type", el); const o = [...sel.options].find((x) => x.text.toLowerCase().includes(pre.toLowerCase().split(" ")[0])); if (o) sel.value = o.text; else { sel.add(new Option(pre, pre), 0); sel.value = pre; } $("#t_min", el).value = /volt|hyrox|hiit/i.test(pre) ? 45 : /hardlo/i.test(pre) ? 30 : 30; }
     $("#tf", el).onsubmit = (e) => { e.preventDefault(); const id = newId(), d = $("#t_date", el).value || today(); const row = { date: d, type: $("#t_type", el).value, min: num($("#t_min", el).value), note: $("#t_note", el).value, at: Date.now() };
       S.t.unshift(Object.assign({ id }, row)); save(`p/${S.slot}/t/${id}`, row); if (d === today()) saveCheck("move", true); closeSheet(); toast("Training toegevoegd"); };
   });
@@ -681,8 +701,9 @@ function drawChart() {
 new ResizeObserver(() => drawChart()).observe(document.documentElement);
 function drawHeat() {
   const el = $("#heat"); if (!el) return; const t = new Date(), dow = (t.getDay() + 6) % 7; const start = new Date(t); start.setDate(t.getDate() - dow - 49); let h = "";
-  for (let i = 0; i < 56; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const k = ymd(d); const fut = k > today(); const s = fut ? 0 : dayScore(k).pct;
-    h += `<i title="${esc(nlDate(k))}" style="${fut ? "opacity:.35" : s > 0 ? "background:color-mix(in srgb,var(--hot) " + Math.round(15 + s * 85) + "%,var(--surface-2))" : ""}"></i>`; }
+  const sd = (P() && P().startDate) || "2000-01-01";
+  for (let i = 0; i < 56; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const k = ymd(d); const fut = k > today() || k < sd; const s = fut ? 0 : dayScore(k).pct;
+    h += `<i title="${esc(nlDate(k))}" style="${fut ? "opacity:.25" : s > 0 ? "background:color-mix(in srgb,var(--hot) " + Math.round(15 + s * 85) + "%,var(--surface-2))" : ""}"></i>`; }
   el.innerHTML = h;
 }
 
@@ -696,10 +717,10 @@ const CHEV = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke
 /* weeks: shared/menu.weeks["<monday yyyy-mm-dd>"].days; m.days stays as the current week for older clients */
 function weekKey(off = 0) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return ymd(d); }
 function weekLabel(off) { const a = new Date(weekKey(off) + "T12:00:00"), b = new Date(a); b.setDate(a.getDate() + 6); const f = (d) => d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" }); return (off === 0 ? "Deze week" : off === 1 ? "Volgende week" : off === -1 ? "Vorige week" : "Over " + off + " weken") + " · " + f(a) + " – " + f(b); }
-function daysOf(key, m = S.menu) { if (!m) return {}; if (m.weeks && m.weeks[key]) return m.weeks[key].days || {}; return key === weekKey(0) && m.days && !m.weeks ? m.days : {}; }
-function setWeekDays(key, fn) { mutateMenu((m) => { m.weeks = m.weeks || {}; if (!m.weeks[weekKey(0)] && m.days && Object.keys(m.days).length) m.weeks[weekKey(0)] = { days: m.days };
+function daysOf(key, m = S.menu) { if (!m) return {}; if (m.weeks && m.weeks[key]) return m.weeks[key].days || {}; return key === weekKey(0) && m.days && !m.weeks && (!m.daysKey || m.daysKey === key) && (!m.updated || mondayOf(m.updated) === key) ? m.days : {}; }
+function setWeekDays(key, fn) { mutateMenu((m) => { m.weeks = m.weeks || {}; if (!m.weeks[weekKey(0)] && m.days && Object.keys(m.days).length && (m.daysKey ? m.daysKey === weekKey(0) : !Object.keys(m.weeks).length)) m.weeks[weekKey(0)] = { days: m.days };
   const w = (m.weeks[key] = m.weeks[key] || { days: {} }); w.days = w.days || {}; fn(w, m);
-  if (key === weekKey(0)) m.days = w.days;
+  if (key === weekKey(0)) { m.days = w.days; m.daysKey = key; }
   const old = weekKey(-3); Object.keys(m.weeks).forEach((k) => { if (k < old) delete m.weeks[k]; }); }); }
 const dayFrom = (r, tip = "") => ({ meal: r.title, recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein, tip });
 // day themes: varied week, kid-friendly, protein-rich; Tuesday is papadag (quick), Friday wrap-pizza night
@@ -719,16 +740,16 @@ async function suggestFor(k, n, exclude) {
   return out;
 }
 let proposing = {}; const autoTried = {};
-async function proposeWeek(key, force) {
-  if (proposing[key]) return; proposing[key] = true; menuChanged();
-  try {
+async function proposeWeek(key, force, quiet) {
+  if (proposing[key]) return; proposing[key] = true;
+  try { menuChanged();
     const used = new Set(); [-1, 0, 1, 2].forEach((o) => Object.values(daysOf(weekKey(o))).forEach((x) => x && x.recipeId && used.add(x.recipeId)));
     const curDays = daysOf(key);
     const days = {};
     for (const k of WEEK) { if (!force && curDays[k] && curDays[k].dinnerOff) continue; const [r] = await suggestFor(k, 1, [...used]); if (r) { days[k] = dayFrom(r); used.add(r.id); } }
-    if (!Object.keys(days).length) { toast("Allerhande reageert even niet. Probeer het zo opnieuw."); return; }
+    if (!Object.keys(days).length) { if (!quiet) toast("Allerhande reageert even niet. Probeer het zo opnieuw."); return; }
     setWeekDays(key, (w) => { if (force || !WEEK.some((k) => w.days[k] && w.days[k].meal)) { WEEK.forEach((k) => { if (days[k]) w.days[k] = Object.assign({}, w.days[k] || {}, days[k]); }); w.auto = true; } });
-    toast("Voorstel klaar");
+    if (!quiet) toast("Voorstel klaar");
   } finally { proposing[key] = false; menuChanged(); }
 }
 // Shopping names: cheapest plain version (no "biologische", "premium" etc.), fresh vegetables instead of frozen,
@@ -756,13 +777,13 @@ async function weekShopSheet(key, off) {
   const VR = "Voorraad (alleen als het op is)";
   const all = ing.map((x) => ({ ...x, grp: `Avondeten (${dins.length} dagen)` })).concat(plan.basics.filter((b) => !b.stock).map((b) => ({ t: b.t, q: b.q, grp: "Ontbijt, lunch en tussendoor" })), plan.basics.filter((b) => b.stock).map((b) => ({ t: b.t, q: b.q, grp: VR })), PANTRY.map((t) => ({ t, q: t, grp: VR })));
   let html = "", last = "";
-  all.forEach((x, n) => { if (x.grp !== last) { html += `<div class="pgt" style="padding:12px 0 4px">${esc(x.grp)}</div>`; last = x.grp; } html += row(x.t, n, x.grp !== VR && !have.has(x.t.toLowerCase())); });
+  all.forEach((x, n) => { if (x.grp !== last) { html += `<div class="pgt" style="padding:12px 0 4px">${esc(x.grp)}</div>`; last = x.grp; } html += row(x.t, n, x.grp !== VR); });
   $("#sheetBody").innerHTML = `<h2>Boodschappen ${off === 1 ? "volgende week" : "deze week"}</h2><p class="small mute">Uit jullie weekplan${Object.keys(plan.extra).length ? ", inclusief een extra portie voor restjes-lunch" : ""}. Vink uit wat je nog in huis hebt. ${failed ? `${failed} recept(en) konden niet geladen worden.` : ""}</p>
     <div class="wslist">${html}</div>
-    <div class="grid2 wsbar"><button class="btn ghost" id="wsReplace">Vervang lijst</button><button class="btn" id="wsAdd">Zet op lijst</button></div>`;
-  const pickd = () => [...$("#sheetBody").querySelectorAll("input[data-n]:checked")].map((c) => all[+c.dataset.n]).map((x) => ({ id: newId(), t: x.t, q: x.q, done: false, at: Date.now() }));
-  $("#wsAdd").onclick = () => { const items = pickd(); const h = new Set(shopList().map((x) => x.t.toLowerCase())); mutateMenu((m) => { items.forEach((i) => { if (!h.has(i.t.toLowerCase())) m.shopping.push(i); }); }); closeSheet(); toast(`${items.length} items op je lijst`); };
-  $("#wsReplace").onclick = () => { const items = pickd(); const t = Date.now() - 1; S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Nieuwe lijst met ${items.length} items`); };
+    <div class="grid2 wsbar"><button class="btn ghost" id="wsAdd">Aanvullen</button><button class="btn" id="wsReplace">Nieuwe lijst</button></div>`;
+  const pickd = (at) => [...$("#sheetBody").querySelectorAll("input[data-n]:checked")].map((c) => all[+c.dataset.n]).map((x) => ({ id: newId(), t: x.t, q: x.q, done: false, at }));
+  $("#wsAdd").onclick = () => { const items = pickd(Math.max(Date.now(), (S.shopClear || 0) + 1)); const h = new Set(shopList().map((x) => x.t.toLowerCase())); mutateMenu((m) => { items.forEach((i) => { if (!h.has(i.t.toLowerCase())) m.shopping.push(i); }); }); closeSheet(); toast(`${items.length} items op je lijst`); };
+  $("#wsReplace").onclick = () => { const t = Date.now(); const items = pickd(t + 1); S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Nieuwe lijst met ${items.length} items`); };
 }
 function dayCard(key, k) {
   const dd = dateOf(key, k); const dlabel = new Date(dd + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
@@ -770,7 +791,7 @@ function dayCard(key, k) {
   const rows = PLAN_SLOTS.map((sl) => { const pm = planMeal(key, k, sl);
     if (sl === "diner") { const r = pm.recipe;
       return `<button class="slot diner${pm.off ? " off" : ""}" data-slot="diner">${r && r.image && !pm.off ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="si">${PLAN_ICON[sl]}</span>`}<span class="st"><small>${PLAN_NAME[sl]}${pm.off ? "" : ` · ${PERS()} pers.`}</small><b>${pm.off ? "Niet thuis" : esc(r ? r.meal : "Nog niets gekozen")}</b>${!pm.off && r && r.kcal ? `<em>${fmt0(r.kcal)} kcal · ${fmt0(r.protein)} g eiwit p.p.</em>` : ""}</span>${CHEV}</button>`; }
-    return `<button class="slot${pm.off ? " off" : ""}" data-slot="${sl}"><span class="si">${PLAN_ICON[sl]}</span><span class="st"><small>${PLAN_NAME[sl]}</small><b>${pm.off ? "Niet thuis" : esc(pm.item ? pm.item.t : "–")}</b>${!pm.off && pm.item ? `<em>${pm.item.p} g eiwit · ${pm.item.k} kcal · ${pm.item.prep}</em>` : ""}${pm.off ? "" : who(pm.who)}</span>${CHEV}</button>`; }).join("");
+    return `<button class="slot${pm.off ? " off" : ""}" data-slot="${sl}"><span class="si">${pm.off ? "🚪" : pm.item && pm.item.e || PLAN_ICON[sl]}</span><span class="st"><small>${PLAN_NAME[sl]}</small><b>${pm.off ? "Niet thuis" : esc(pm.item ? pm.item.t : "–")}</b>${!pm.off && pm.item ? `<em>${pm.item.p} g eiwit · ${pm.item.k} kcal${pm.item.prep === "0 min" ? "" : " · " + pm.item.prep}</em>` : ""}${pm.off ? "" : who(pm.who)}</span>${CHEV}</button>`; }).join("");
   return `<div class="card daycard"><div class="dch"><b>${esc(dlabel.charAt(0).toUpperCase() + dlabel.slice(1))}</b></div>${rows}</div>`;
 }
 function slotSheet(key, k, slot) {
@@ -792,7 +813,7 @@ function slotSheet(key, k, slot) {
   openSheet(`<h2>${PLAN_NAME[slot]}</h2><p class="small mute">${esc(dname.charAt(0).toUpperCase() + dname.slice(1))}</p>${seg}
     <div id="ssBody" style="${pm.off ? "display:none" : ""}">
       <label class="f">Wie eet mee</label><div class="whosel" id="ssWho">${SLOTS.map((x) => `<button type="button" data-w="${x}" class="${pm.who.includes(x) ? "on" : ""}">${esc(nameOf(x))}</button>`).join("")}</div>
-      <label class="f">Wat</label><div class="stack" style="gap:8px" id="ssOpts">${opts.map((o) => `<button class="mopt${o.id === pm.id ? " sel" : ""}" data-id="${o.id}"><span><b>${esc(o.t)}</b><small>${o.prep} bereiden${o.tip ? " · " + esc(o.tip) : ""}</small></span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>
+      <label class="f">Wat</label><div class="stack" style="gap:8px" id="ssOpts">${opts.map((o) => `<button class="mopt${o.id === pm.id ? " sel" : ""}" data-id="${o.id}"><span><b>${esc(o.t)}</b><small>${o.prep === "0 min" ? "geen bereiding" : o.prep + " bereiden"}${o.tip ? " · " + esc(o.tip) : ""}</small></span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>
       <button class="link small" id="ssAll" style="margin-top:12px">Deze keuze voor de hele week</button>
     </div>`, (el) => {
     let cur = pm.id, who = pm.who.slice();
@@ -816,27 +837,22 @@ function viewMenu() {
     ${dayCard(key, sel)}
     <p class="tiny mute" style="margin:8px 2px 0">${(() => { const c = mealCounts(key); return `Deze week: ${c.home} maaltijden thuis${c.off ? `, ${c.off} niet thuis` : ""}. Tik op een maaltijd om te wisselen, iemand niet mee te laten eten of "niet thuis" te kiezen.`; })()}</p>
     <div class="grid2" style="margin-top:12px">${empty ? "" : `<button class="btn ghost" id="wRedo">Nieuw avondmenu</button>`}<button class="btn ghost" data-ask="${off >= 1 ? "Stel een weekmenu voor volgende week voor" : "Stel een weekmenu voor"}">Vraag de coach</button></div>
-    <div class="section-title"><h2>Boodschappen</h2><span class="tiny mute num">${list.filter((x) => !x.done).length} open${total ? " · ± " + euro(total) : ""}</span></div>
+    <div class="section-title"><h2>Boodschappen</h2><span class="tiny mute num">${list.filter((x) => !x.done).length} ${list.filter((x) => !x.done).length === 1 ? "item" : "items"}${total ? " · ± " + euro(total) : ""}</span></div>
     <div class="card">
-      <p class="tiny mute" style="margin-bottom:8px">Vink af wat je al in huis hebt of al gekocht hebt. Afgevinkte dingen gaan niet mee naar AH.</p>
-      <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
+      ${list.length ? `<p class="tiny mute" style="margin-bottom:8px">Tik op wat je al hebt of gekocht hebt. Alleen open items gaan naar AH.</p>` : `<p class="small" style="margin-bottom:10px">Nog leeg. Maak hem in één keer uit het weekplan: avondeten, ontbijt, lunch en tussendoor, in hele verpakkingen.</p>`}
+      <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Zelf iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
       <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
-      <button class="btn block" id="weekShop" style="margin-top:12px">Maak boodschappenlijst voor ${off === 0 ? "deze week" : off === 1 ? "volgende week" : "deze week in beeld"}</button>
-      <p class="tiny mute" style="margin-top:6px">Berekend uit het weekplan: avondeten voor ${PERS()} personen, ontbijt, lunch en tussendoor voor wie meeeet. Wat "niet thuis" is, telt niet mee.</p>
-      ${list.some((x) => !x.done && !x.productId) ? `<button class="btn ghost block" id="cheapAll" style="margin-top:8px">Kies overal de goedkoopste AH-variant</button>` : ""}
-      <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
-    </div>
-    ${list.length ? `<div class="card" style="margin-top:12px">
-      <h3>Naar Albert Heijn</h3>
-      <p class="small mute" style="margin-top:4px">Stuurt de <b>${list.filter((x) => !x.done).length} open items</b> in één keer naar je AH-app. Afrekenen doe je daar zelf.</p>
-      <div class="stack" style="gap:8px;margin-top:10px">
-        <button class="btn dark block" id="ahList">Vervang AH-lijstje (${list.filter((x) => !x.done).length})</button>
-        <button class="btn ghost block" id="ahCart">In AH-mandje (${list.filter((x) => !x.done && x.productId).length} met gekozen product)</button>
+      ${list.length ? `<button class="btn block" id="ahList" style="margin-top:14px">Naar AH-app (${list.filter((x) => !x.done).length})</button>
+      <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="weekShop">Opnieuw uit plan</button><button class="btn ghost" id="moreShop" aria-expanded="false">Meer…</button></div>
+      <div id="moreBox" class="stack" style="gap:8px;margin-top:8px;display:none">
+        ${list.some((x) => !x.done && !x.productId) ? `<button class="btn ghost block" id="cheapAll">Goedkoopste AH-producten kiezen</button>` : ""}
+        <button class="btn ghost block" id="ahCart">In AH-mandje (${list.filter((x) => !x.done && x.productId).length})</button>
         <button class="btn ghost block" id="copyShop">Kopieer als tekst</button>
-      </div>
-      <p class="tiny mute" style="margin-top:10px"><b>Lijstje</b>: je AH-lijstje wordt eerst leeggemaakt, daarna komt deze lijst erop. <b>Mandje</b>: alleen items waarvoor je via "AH €" een product koos; die liggen meteen klaar om te bestellen.</p>
+        <div class="grid2"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
+        <p class="tiny mute">AH-app: je AH-lijstje wordt vervangen door deze lijst. Mandje: alleen items met een gekozen AH-product, en alleen als je bij AH al een bezorgmoment hebt.</p>
+      </div>` : `<button class="btn block" id="weekShop" style="margin-top:12px">Maak lijst uit weekplan</button>`}
       <div id="ahDone"></div>
-    </div>` : ""}
+    </div>
   </main>`;
   $("#root").querySelectorAll("[data-sel]").forEach((b) => (b.onclick = () => { S.md = b.dataset.sel; draw(); }));
   $("#root").querySelectorAll("[data-slot]").forEach((b) => (b.onclick = () => slotSheet(key, sel, b.dataset.slot)));
@@ -845,13 +861,14 @@ function viewMenu() {
   const wp = $("#wPropose"); if (wp) wp.onclick = () => proposeWeek(key);
   const wr = $("#wRedo"); if (wr) { let t; wr.onclick = () => { if (!wr.dataset.sure) { wr.dataset.sure = "1"; wr.textContent = "Hele week vervangen?"; wr.classList.add("warn"); t = setTimeout(() => { delete wr.dataset.sure; wr.textContent = "Nieuw avondmenu"; wr.classList.remove("warn"); }, 3000); return; } clearTimeout(t); proposeWeek(key, true); }; }
   // next week: have a proposal ready without asking
-  const nk = weekKey(1); if (S.menu && !autoTried[nk] && !proposing[nk] && !Object.keys(daysOf(nk)).length) { autoTried[nk] = true; proposeWeek(nk); }
+  const nk = weekKey(1); if (S.menu && !autoTried[nk] && !proposing[nk] && !Object.keys(daysOf(nk)).length) { autoTried[nk] = true; proposeWeek(nk, false, true); }
   $("#shopList").onclick = (e) => { const pb = e.target.closest("[data-p]"); if (pb) { productSheet(pb.dataset.p); return; } const r = e.target.closest("[data-id]"); if (!r) return; const k = r.dataset.id; const cur = shopList().find((x) => itemKey(x) === k); if (!cur) return; const on = !cur.done; if (navigator.vibrate) navigator.vibrate(8); mutateMenu((m) => { const x = m.shopping.find((y) => itemKey(y) === k); if (x) x.done = on; }); };
   $("#shopList").onkeydown = (e) => { if ((e.key === " " || e.key === "Enter") && e.target.matches("[data-id]")) { e.preventDefault(); e.target.click(); } };
-  $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const item = { id: newId(), t: v, done: false, at: Date.now() }; $("#shopIn").value = ""; kept.shopIn = ""; $("#shopIn").blur(); mutateMenu((m) => { m.shopping.push(item); }); };
-  $("#clearDone").onclick = () => { if (!S.menu) return; const gone = new Set(shopList().filter((x) => x.done).map(itemKey)); mutateMenu((m) => { m.shopping = m.shopping.filter((x) => !gone.has(itemKey(x))); }); toast("Opgeruimd"); };
+  $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const item = { id: newId(), t: v, done: false, at: stamp() }; $("#shopIn").value = ""; kept.shopIn = ""; $("#shopIn").blur(); mutateMenu((m) => { m.shopping.push(item); }); };
+  const mb = $("#moreShop"); if (mb) mb.onclick = () => { const bx = $("#moreBox"); const o = bx.style.display === "none"; bx.style.display = o ? "" : "none"; mb.setAttribute("aria-expanded", o); mb.textContent = o ? "Minder" : "Meer…"; };
+  const cdn = $("#clearDone"); if (cdn) cdn.onclick = () => { if (!S.menu) return; const gone = new Set(shopList().filter((x) => x.done).map(itemKey)); mutateMenu((m) => { m.shopping = m.shopping.filter((x) => !gone.has(itemKey(x))); }); toast("Opgeruimd"); };
   $("#weekShop").onclick = () => weekShopSheet(key, off);
-  if (list.some((x) => !x.productId && plainName(x.t) !== x.t)) mutateMenu((m) => { m.shopping.forEach((x) => { if (!x.productId) { x.t = plainName(x.t); if (x.q) x.q = plainName(x.q); } }); });
+  if (list.some((x) => !x.productId && plainName(x.t) !== x.t)) setTimeout(() => mutateMenu((m) => { m.shopping.forEach((x) => { if (!x.productId) { x.t = plainName(x.t); if (x.q) x.q = plainName(x.q); } }); }), 0);
   const cb = $("#cheapAll"); if (cb) cb.onclick = async () => {
     const todo = list.filter((x) => !x.done && !x.productId).slice(0, 40); if (!todo.length) { toast("Alles heeft al een product"); return; }
     cb.disabled = true; let n = 0, i = 0; const found = {};
@@ -861,7 +878,7 @@ function viewMenu() {
     mutateMenu((m) => { m.shopping.forEach((x) => { const f = found[itemKey(x)]; if (f) Object.assign(x, { q: x.q || x.t }, f); }); });
     toast(`${n} van ${todo.length} items gekoppeld aan de goedkoopste AH-variant. Tik op een prijs om te wisselen.`);
   };
-  const ca = $("#clearAll"); let caT; ca.onclick = () => { if (!list.length) return; if (ca.dataset.sure) { clearTimeout(caT); clearShopping(); return; } ca.dataset.sure = "1"; ca.textContent = "Zeker? Tik nog eens"; ca.classList.add("warn"); caT = setTimeout(() => { delete ca.dataset.sure; ca.textContent = "Lijst leegmaken"; ca.classList.remove("warn"); }, 3000); };
+  const ca = $("#clearAll"); let caT; if (ca) ca.onclick = () => { if (!list.length) return; if (ca.dataset.sure) { clearTimeout(caT); clearShopping(); return; } ca.dataset.sure = "1"; ca.textContent = "Zeker? Tik nog eens"; ca.classList.add("warn"); caT = setTimeout(() => { delete ca.dataset.sure; ca.textContent = "Lijst leegmaken"; ca.classList.remove("warn"); }, 3000); };
   const toAH = async (action, btn) => {
     const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
@@ -872,11 +889,13 @@ function viewMenu() {
     } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account (Profiel → Koppelingen)" : m === "no_products" ? "Geen gekozen producten: tik eerst op \"AH €\" bij een item" : m === "no_order" ? "Je hebt nog geen online bestelling bij AH. Kies eerst een bezorgmoment in de AH-app, of gebruik het lijstje." : "AH gaf een fout. Probeer het zo nog eens."); }
     finally { btn.disabled = false; btn.textContent = label; }
   };
-  $("#ahList").onclick = (e) => toAH("tolist", e.currentTarget);
-  $("#ahCart").onclick = (e) => toAH("tocart", e.currentTarget);
-  $("#copyShop").onclick = async () => { const txt = list.filter((x) => !x.done).map((x) => "- " + x.t).join("\n"); try { await navigator.clipboard.writeText(txt); toast("Lijst gekopieerd"); } catch (e) { toast("Kopiëren lukte niet"); } };
+  const al = $("#ahList"), ac = $("#ahCart"), cs = $("#copyShop");
+  if (al) al.onclick = (e) => toAH("tolist", e.currentTarget);
+  if (ac) ac.onclick = (e) => toAH("tocart", e.currentTarget);
+  if (cs) cs.onclick = async () => { const txt = list.filter((x) => !x.done).map((x) => "- " + x.t).join("\n"); try { await navigator.clipboard.writeText(txt); toast("Lijst gekopieerd"); } catch (e) { toast("Kopiëren lukte niet"); } };
 }
 const shopList = (m = S.menu) => ((m && m.shopping) || []).filter((x) => !S.shopClear || (x.at || 0) > S.shopClear);
+const stamp = () => Math.max(Date.now(), (S.shopClear || 0) + 1);
 function clearShopping() { const t = Date.now(); S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = []; }); toast("Lijst leeggemaakt"); }
 function menuChanged() { if (S.tab === "menu" && !$("#sheet").classList.contains("open")) draw(); else pending = true; }
 function saveMenu(mm) { S.menu = mm; save("shared/menu", mm); menuChanged(); }
@@ -917,7 +936,7 @@ async function recipeSheet(k, id, key = weekKey(0)) {
   $("#ingAll").onclick = () => { const cs = [...el.querySelectorAll("#ingList input")]; const on = cs.some((c) => !c.checked); cs.forEach((c) => (c.checked = on)); cnt(); };
   $("#toList").onclick = () => {
     const f = pers / base; const have = new Set(shopList().map((s) => s.t.toLowerCase())); const add = [];
-    el.querySelectorAll("#ingList input:checked").forEach((c) => { const i = ings[+c.dataset.n]; const nm = plainName(i.name); const q = i.quantity != null ? scaleQ(i.quantity, i.unit, f) : null; const t = q != null ? `${nm} (${fmtQ(q)} ${i.unit || ""})`.replace(/\s+\)/, ")") : nm; if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: nm, done: false, at: Date.now() }); } });
+    el.querySelectorAll("#ingList input:checked").forEach((c) => { const i = ings[+c.dataset.n]; const nm = plainName(i.name); const q = i.quantity != null ? scaleQ(i.quantity, i.unit, f) : null; const t = q != null ? `${nm} (${fmtQ(q)} ${i.unit || ""})`.replace(/\s+\)/, ")") : nm; if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: nm, done: false, at: stamp() }); } });
     if (add.length) mutateMenu((m) => { const h = new Set(m.shopping.map((s) => s.t.toLowerCase())); add.forEach((a) => { if (!h.has(a.t.toLowerCase())) m.shopping.push(a); }); });
     toast(add.length ? `${add.length} ingrediënten op je lijst` : "Staat al op de lijst");
   };
@@ -1095,25 +1114,41 @@ function muscleMap(prim, sec) {
 }
 const exPlan = (k) => { const c = coreTiming(); if (k === "plank") return { sets: ["2×"], rest: `${plankSecs()}s`, label: "per dag" }; if (k === "pushup") { const pp = pushPhase(); return { sets: ["3×", pp.r.replace("3 × ", "")], rest: "75s", label: pp.t }; } return { sets: ["2 rondes"], rest: `${c.work}s / ${c.rest}s`, label: "in Core 12" }; };
 
+// What kind of training a plan text means
+function planKind(t) { const x = String(t || "").toLowerCase(); if (!x.trim() || /^(rust|-|niets)$/.test(x.trim())) return "rest"; if (/volt|hyrox|hiit|les|strength|bootcamp|spinning|crossfit/.test(x)) return "class"; if (/hardlo|run|loop|fiets|zwem|wandel/.test(x)) return "cardio"; if (/core|opdruk/.test(x)) return "home"; return "other"; }
+const trainedOn = (d) => S.t.some((x) => x.date === d) || !!(S.c[d] && S.c[d].move);
 function viewTrain() {
-  const c = coreTiming(), pp = pushPhase();
+  const c = coreTiming(), pp = pushPhase(), p = P(); const wd = WD[new Date().getDay()]; const plan = (p.plan && p.plan[wd]) || ""; const kind = planKind(plan);
+  const mon = weekKey(0); const done = trainedOn(today());
+  const strip = WEEK.map((k) => { const d = dateOf(mon, k); const t = (p.plan && p.plan[k]) || ""; const kd = planKind(t); const ok = trainedOn(d); const past = d < today();
+    return `<div class="tday${d === today() ? " today" : ""}${ok ? " ok" : past && kd !== "rest" ? " miss" : ""}"><span>${k}</span><i>${ok ? ICON_CHECK : kd === "rest" ? "–" : kd === "class" ? "V" : kd === "cardio" ? "R" : "C"}</i><small>${esc(t ? t.replace(/\s*\d{1,2}[:.]\d{2}/, "").slice(0, 14) : "Rust")}</small></div>`; }).join("");
+  const time = (plan.match(/(\d{1,2})[:.](\d{2})/) || [])[0];
+  const hero = kind === "class" || kind === "cardio" || kind === "other"
+    ? `<section class="tw-hero plain"><div class="tw-body"><span class="tw-tag">${done ? "✓ Gedaan vandaag" : "Vandaag"}</span><h2>${esc(plan.replace(/\s*\d{1,2}[:.]\d{2}/, ""))}</h2><div class="tw-meta">${time ? `<span>${esc(time.replace(".", ":"))}</span>` : ""}<span>${kind === "class" ? "Les bij Volt" : "Eigen training"}</span>${p.goal === "sixpack" ? `<span>+ plank ${plankSecs()}s</span>` : ""}</div>
+        <div class="row" style="margin-top:14px;gap:8px">${done ? `<span class="btn ghost tw-start" style="background:rgba(255,255,255,.12);color:#fff">Goed bezig</span>` : `<button class="btn tw-start" id="logToday">Gedaan, log het</button>`}<button class="btn ghost tw-start" data-start="plank" style="background:rgba(255,255,255,.12);color:#fff">Plank</button></div></div></section>`
+    : kind === "rest"
+    ? `<section class="tw-hero plain"><div class="tw-body"><span class="tw-tag">Rustdag</span><h2>Herstel telt ook</h2><div class="tw-meta"><span>15 min wandelen</span>${p.goal === "sixpack" ? `<span>plank 2× ${plankSecs()}s</span>` : ""}</div><div class="row" style="margin-top:14px;gap:8px">${p.goal === "sixpack" ? `<button class="btn tw-start" data-start="plank">Start plank</button>` : ""}<button class="btn ghost tw-start" data-start="core" style="background:rgba(255,255,255,.12);color:#fff">Toch core 12</button></div></div></section>`
+    : `<section class="tw-hero" data-start="core" role="button" tabindex="0">${figImg("deadbug", 680, 600, "tw-img")}<div class="tw-shade"></div>
+      <div class="tw-body"><span class="tw-tag">${done ? "✓ Gedaan vandaag" : "Workout van vandaag"}</span><h2>Core 12</h2><div class="tw-meta"><span>12 min</span><span>6 oefeningen</span><span>${c.work}s aan · ${c.rest}s rust</span></div><span class="btn tw-start">${done ? "Nog een keer" : "Start workout"}</span></div></section>`;
+  const recent = S.t.slice(0, 5);
   $("#root").innerHTML = header("Training", "Week " + WK() + " · bouwt vanzelf op") + `
   <main class="pad view">
-    <section class="tw-hero" data-start="core" role="button" tabindex="0">
-      ${figImg("deadbug", 680, 600, "tw-img")}
-      <div class="tw-shade"></div>
-      <div class="tw-body"><span class="tw-tag">Workout van vandaag</span><h2>Core 12</h2>
-        <div class="tw-meta"><span>12 min</span><span>6 oefeningen</span><span>${c.work}s aan · ${c.rest}s rust</span></div>
-        <span class="btn tw-start">Start workout</span></div>
-    </section>
-    <div class="grid2" style="margin-top:12px">
+    <div class="tweek">${strip}</div>
+    <div class="row" style="justify-content:space-between;margin:-2px 2px 12px"><span class="tiny mute">${WEEK.filter((k) => trainedOn(dateOf(mon, k))).length} van ${WEEK.filter((k) => planKind(p.plan && p.plan[k]) !== "rest").length} trainingen deze week</span><button class="link small" id="editPlan">Schema aanpassen</button></div>
+    ${hero}
+    <div class="grid${kind === "home" ? "2" : "3"}" style="margin-top:12px">
+      ${kind === "home" ? "" : `<section class="tw-tile" data-start="core" role="button" tabindex="0">${figImg("deadbug", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Core 12</h3><span>12 min</span></div></section>`}
       <section class="tw-tile" data-start="plank" role="button" tabindex="0">${figImg("plank", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Plank</h3><span>${plankSecs()} sec · 2× per dag</span></div></section>
       <section class="tw-tile" data-start="push" role="button" tabindex="0">${figImg("pushup", 340, 380, "tw-img")}<div class="tw-shade"></div><div class="tw-body sm"><h3>Opdrukschool</h3><span>${esc(pp.r)}</span></div></section>
     </div>
+    <div class="section-title"><h2>Laatst gedaan</h2><button class="link small" id="addT2">+ Toevoegen</button></div>
+    <div class="card" style="padding:4px 16px"><ul class="list">${recent.map((x) => `<li><div><div style="font-weight:600">${esc(x.type)}</div><div class="tiny mute">${esc(nlDate(x.date))}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="num small">${esc(x.min || "")}′</span></li>`).join("") || '<li class="mute small">Nog niets gelogd. Trainingen van je Garmin komen hier vanzelf via Apple Gezondheid.</li>'}</ul></div>
     <div class="section-title"><h2>Oefeningen</h2><span class="tiny mute">Tik voor uitleg</span></div>
     <div class="exgrid">${Object.keys(EX).map((k) => `<button class="extile" data-ex="${k}">${figImg(k, 360, 230, "ex-img")}<span class="ex-n">${esc(EX[k].n)}</span><span class="ex-m">${esc(MUS[MUSDATA[k][0][0]])}</span></button>`).join("")}</div>
   </main>`;
   $("#root").querySelectorAll(".extile").forEach((b) => (b.onclick = () => exerciseSheet(b.dataset.ex)));
+  $("#editPlan").onclick = pgPlan; $("#addT2").onclick = workoutSheet;
+  const lt = $("#logToday"); if (lt) lt.onclick = () => { logWorkout(plan.replace(/\s*\d{1,2}[:.]\d{2}/, "") || "Training", kind === "class" ? 45 : 30, "via app"); saveCheck("move", true); toast("Training gelogd. Sterk!"); draw(); };
   hydrateFigs($("#root"));
 }
 function exerciseSheet(k) {
@@ -1186,9 +1221,9 @@ function goStep(i) {
   if (k) { if (live && R.liveOn) live.set(k); else { R.liveOn = true; mountLive($("#pFig"), k); } }
   const n = R.steps.slice(0, i + 1).filter((s) => s.ex).length;
   $("#pCount").textContent = st.ex ? `Oefening ${n} van ${R.work}` : i === 0 ? "Maak je klaar" : "Even op adem komen";
-  $("#pKick").textContent = st.ex ? (st.round ? `Ronde ${st.round}` : R.kind === "push" ? "Opdrukschool" : "Plank") : "Rust";
+  $("#pKick").textContent = st.ex ? (st.round ? `Ronde ${st.round}` : R.kind === "push" ? "Opdrukschool" : "Plank") : i === 0 ? "Maak je klaar" : "Rust · straks";
   $("#pName").textContent = st.ex ? EX[st.ex].n : st.next ? EX[st.next].n : "";
-  $("#pCue").innerHTML = st.ex ? EX[st.ex].cue.map((c) => `<li>${esc(c)}</li>`).join("") : "";
+  $("#pCue").innerHTML = st.ex ? EX[st.ex].cue.slice(0, 2).map((c) => `<li>${esc(c)}</li>`).join("") : "";
   const nx = R.steps.slice(i + 1).find((s) => s.ex);
   $("#pNext").innerHTML = st.ex && nx ? `<span class="tiny">Hierna</span><b>${esc(EX[nx.ex].n)}</b>` : "";
   $("#pUnit").textContent = st.secs ? "sec" : "herhalingen"; if (!st.secs) $("#pTime").textContent = (st.reps || "").split(": ").pop();
@@ -1233,7 +1268,7 @@ const CHIPS = ["Stel een trainingsweek voor", "Stel een weekmenu voor", "Hoe lig
 const PROMPTS = { "Stel een trainingsweek voor": "Stel een trainingsweek voor me voor, passend bij mijn doel en bij wanneer mijn partner sport. Laat eerst het voorstel per dag zien en pas het pas aan in de app als ik ja zeg.", "Stel een weekmenu voor": "Stel een gezinsweekmenu voor (kindvriendelijk, past bij onze doelen, budget, met boodschappenlijst). Laat eerst het voorstel zien en zet het pas in de app als ik ja zeg." };
 function viewCoach() {
   $("#root").innerHTML = header("Coach", "Denkt mee en past je plan aan") + `
-  <main class="pad view">${S.chat.length ? `<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm ghost" id="chatNew">Nieuw gesprek</button></div>` : ""}<div class="chat" id="chatLog"></div><div class="chips" id="chips">${CHIPS.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
+  <main class="pad view coachview">${S.chat.length ? `<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm ghost" id="chatNew">Nieuw gesprek</button></div>` : ""}<div class="chat" id="chatLog"></div><div class="chips" id="chips">${CHIPS.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
   <form class="composer" id="chatForm"><textarea id="chatIn" rows="1" placeholder="Vraag iets aan je coach…"></textarea><button class="btn" id="chatSend" aria-label="Versturen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
   <p class="tiny mute" id="chatMsg" style="margin-top:8px"></p></main>`;
   renderChat();
@@ -1250,7 +1285,7 @@ function renderChat(extra) {
 }
 function context() {
   const p = P(); const since = new Date(); since.setDate(since.getDate() - 21); const s = ymd(since);
-  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null, x.restingHR || null, x.activeKcal || null]), weekplan: Object.fromEntries([["deze", 0], ["volgende", 1]].map(([n, o]) => [n, Object.fromEntries(WEEK.map((k) => [k, Object.fromEntries(PLAN_SLOTS.map((sl) => { const pm = planMeal(weekKey(o), k, sl); return [sl, pm.off ? "niet thuis" : sl === "diner" ? (pm.recipe ? pm.recipe.meal : null) : `${pm.id} ${pm.item ? pm.item.t : ""}${pm.who.length < SLOTS.length ? " (alleen " + pm.who.map(nameOf).join(", ") + ")" : ""}`]; }))]))])), maaltijdkeuzes: Object.fromEntries(["ontbijt", "snack1", "lunch", "snack2"].map((sl) => [sl, MEALS[sl].map((m) => `${m.id}: ${m.t}`)])), boodschappen: shopList().map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
+  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s).map((x) => { const f = x.food || []; return { datum: x.date, eiwit: f.reduce((a, b) => a + (b.p || 0), 0) || null, kcal: f.reduce((a, b) => a + (b.k || 0), 0) || null, afgevinkt: Object.keys(x).filter((k) => x[k] === true), trek: (x.cravings || []).map((c) => c.at + " " + c.res) }; }), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null, x.restingHR || null, x.activeKcal || null]), weekplan: Object.fromEntries([["deze", 0], ["volgende", 1]].map(([n, o]) => [n, Object.fromEntries(WEEK.map((k) => [k, Object.fromEntries(PLAN_SLOTS.map((sl) => { const pm = planMeal(weekKey(o), k, sl); return [sl, pm.off ? "niet thuis" : sl === "diner" ? (pm.recipe ? pm.recipe.meal : null) : `${pm.id} ${pm.item ? pm.item.t : ""}${pm.who.length < SLOTS.length ? " (alleen " + pm.who.map(nameOf).join(", ") + ")" : ""}`]; }))]))])), maaltijdkeuzes: Object.fromEntries(["ontbijt", "snack1", "lunch", "snack2"].map((sl) => [sl, MEALS[sl].map((m) => `${m.id}: ${m.t}`)])), boodschappen: shopList().map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
 }
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Boodschappen doen ze 1x per week, als het weekmenu vastligt. Er is geen bedrijfskantine: lunch gaat mee van huis. Ontbijt, lunch, tussendoortjes en trek-alternatieven komen alleen uit wat in huis is: de basis (${STAPLES.concat(PANTRY).join(", ")}) plus de ingrediënten van het weekmenu. Max 5 minuten bereiding; stel niets voor waarvoor extra boodschappen nodig zijn. Herhaling is prima. Jeroen lust geen koffie (alleen cappuccino met suiker, die is geschrapt). Voor cafeïne: zwarte of groene thee of cola zero, vóór 14:00; een cappuccino met halfvolle melk en zoetje alleen af en toe.
@@ -1277,10 +1312,10 @@ async function runTool(name, i) {
   if (name === "find_products") { try { const d = await ahCall({ action: "products", q: String(i.query || ""), size: 15, sort: "price" }); return { products: d.products.slice(0, 5).map((x) => ({ titel: x.title, inhoud: x.size, prijs: x.now, perKg: x.perUnit, bonus: x.bonusText })) }; } catch (e) { return { error: "AH niet bereikbaar" }; } }
   if (name === "set_meal") { const key = i.week === "volgende" ? weekKey(1) : weekKey(0); if (!WEEK.includes(i.day) || !PLAN_SLOTS.includes(i.slot)) return { error: "ongeldige dag of maaltijd" };
     const patch = {}; if (i.choice === "niet_thuis") patch.off = true; else if (i.choice === "thuis") patch.off = false; else if (i.slot !== "diner") { if (!mealById(i.choice)) return { error: "onbekende keuze" }; patch.id = i.choice; patch.off = false; } else return { error: "voor diner: gebruik set_week_menu of niet_thuis/thuis" };
-    if (Array.isArray(i.who) && i.slot !== "diner") patch.who = i.who.filter((x) => SLOTS.includes(x)); setMeal(key, i.day, i.slot, patch); return { ok: true, label: `${PLAN_NAME[i.slot]} ${DAYNAME[i.day]} aangepast` }; }
+    if (Array.isArray(i.who) && i.slot !== "diner") { patch.who = i.who.filter((x) => SLOTS.includes(x)); if (!patch.who.length) { patch.who = SLOTS; patch.off = true; } } setMeal(key, i.day, i.slot, patch); return { ok: true, label: `${PLAN_NAME[i.slot]} ${DAYNAME[i.day]} aangepast` }; }
   if (name === "set_week_menu") { const days = {}; for (const k of WEEK) { const x = i.days && i.days[k]; if (!x) continue; const rid = Number(x.recipeId); const r = toolRecipes[rid]; days[k] = { meal: String((r && r.title) || x.meal || "").slice(0, 160), tip: String(x.tip || "").slice(0, 200) }; if (r) Object.assign(days[k], { recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein }); else if (Number.isInteger(rid) && rid > 0) days[k].recipeId = rid; }
     const key = i.week === "volgende" ? weekKey(1) : weekKey(0);
-    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ id: newId(), t: plainName(String(t)).slice(0, 80), done: false, at: Date.now() })) : null;
+    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ id: newId(), t: plainName(String(t)).slice(0, 80), done: false, at: stamp() })) : null;
     setWeekDays(key, (w, m) => { WEEK.forEach((k) => { if (days[k]) w.days[k] = Object.assign({}, w.days[k] || {}, days[k], { dinnerOff: false }); }); w.auto = false; if (shopping) m.shopping = shopping; m.updated = today(); }); return { ok: true, label: i.week === "volgende" ? "Menu volgende week aangepast" : "Weekmenu aangepast" }; }
   return { error: "onbekende tool" };
 }
@@ -1404,7 +1439,7 @@ function pgFamily() {
   subSheet("Gezin", `<div class="card flat" id="fam" style="margin-top:10px">Laden…</div>`, (el) => {
     sb.from("households").select("invite_code").maybeSingle().then(({ data }) => { const f = $("#fam", el); if (!f) return; const other = SLOTS.find((x) => x !== S.slot); f.innerHTML = `<div class="tiny mute">Gezinscode</div><div class="num" style="font-size:28px;font-weight:800;letter-spacing:.08em;margin-top:2px">${esc((data && data.invite_code) || "–")}</div><p class="small mute" style="margin-top:8px">${esc(nameOf(other))} maakt een eigen account aan en vult deze code in bij "Wie ben jij?".</p>`; });
   }); }
-document.addEventListener("click", (e) => { const b = e.target.closest(".pc-add"); if (!b || b.disabled) return; const item = { id: newId(), t: b.dataset.t, done: false, at: Date.now() }; mutateMenu((m) => { m.shopping.push(item); }); b.disabled = true; toast("Op de lijst gezet"); });
+document.addEventListener("click", (e) => { const b = e.target.closest(".pc-add"); if (!b || b.disabled) return; const item = { id: newId(), t: b.dataset.t, done: false, at: stamp() }; mutateMenu((m) => { m.shopping.push(item); }); b.disabled = true; toast("Op de lijst gezet"); });
 function picnicSummary(d) { return `<p class="tiny mute" style="margin-top:8px">Bijgewerkt ${esc(d.updated || "")} · ${(d.deliveries || []).length} bezorgingen</p><div class="chips" style="flex-wrap:wrap">${(d.top || []).slice(0, 12).map((x) => `<button type="button" class="pc-add" data-t="${esc(x.name)}">+ ${esc(x.name)}</button>`).join("")}</div><p class="tiny mute">Tik op een product om het op de boodschappenlijst te zetten.</p>`; }
 async function picnicCall(body) { const { data, error } = await sb.functions.invoke("picnic", { body }); if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); } return data; }
 async function picnicFlow(box) {
