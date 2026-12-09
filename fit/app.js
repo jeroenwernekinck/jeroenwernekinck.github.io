@@ -1123,10 +1123,11 @@ const CHIPS = ["Stel een trainingsweek voor", "Stel een weekmenu voor", "Hoe lig
 const PROMPTS = { "Stel een trainingsweek voor": "Stel een trainingsweek voor me voor, passend bij mijn doel en bij wanneer mijn partner sport. Laat eerst het voorstel per dag zien en pas het pas aan in de app als ik ja zeg.", "Stel een weekmenu voor": "Stel een gezinsweekmenu voor (kindvriendelijk, past bij onze doelen, budget, met boodschappenlijst). Laat eerst het voorstel zien en zet het pas in de app als ik ja zeg." };
 function viewCoach() {
   $("#root").innerHTML = header("Coach", "Denkt mee en past je plan aan") + `
-  <main class="pad view"><div class="chat" id="chatLog"></div><div class="chips" id="chips">${CHIPS.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
+  <main class="pad view">${S.chat.length ? `<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm ghost" id="chatNew">Nieuw gesprek</button></div>` : ""}<div class="chat" id="chatLog"></div><div class="chips" id="chips">${CHIPS.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
   <form class="composer" id="chatForm"><textarea id="chatIn" rows="1" placeholder="Vraag iets aan je coach…"></textarea><button class="btn" id="chatSend" aria-label="Versturen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
   <p class="tiny mute" id="chatMsg" style="margin-top:8px"></p></main>`;
   renderChat();
+  const cn = $("#chatNew"); if (cn) { let t; cn.onclick = () => { if (coachBusy) return; if (!cn.dataset.sure) { cn.dataset.sure = "1"; cn.textContent = "Gesprek wissen?"; cn.classList.add("warn"); t = setTimeout(() => { delete cn.dataset.sure; cn.textContent = "Nieuw gesprek"; cn.classList.remove("warn"); }, 3000); return; } clearTimeout(t); S.chat = []; save("chat/" + S.slot, { turns: [] }); draw(); toast("Nieuw gesprek. De coach kent je doelen en gegevens nog steeds."); }; }
   $("#chips").onclick = (e) => { if (e.target.tagName === "BUTTON") ask(PROMPTS[e.target.textContent] || e.target.textContent); };
   $("#chatForm").onsubmit = (e) => { e.preventDefault(); const v = $("#chatIn").value.trim(); if (v) { $("#chatIn").value = ""; ask(v); } };
   const ta = $("#chatIn"); ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; };
