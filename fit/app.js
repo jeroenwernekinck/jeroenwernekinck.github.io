@@ -287,45 +287,49 @@ function ringSVG() { return `<svg viewBox="0 0 120 120"><circle class="track" cx
 function paintRing() { const sc = dayScore(today()); const b = $("#ringBar"); if (b) requestAnimationFrame(() => (b.style.strokeDashoffset = String(326.7 * (1 - sc.pct)))); const t = $("#ringTxt"); if (t) t.textContent = `${sc.done}/${sc.tot}`; }
 /* ---------------- Vandaag: dagschema, eiwit-meter, trek ---------------- */
 // Meal ideas: p = grams protein, k = kcal (estimates per portion). Dutch, everyday, kid-compatible.
+// Small fixed set of staples, reused all week: quick mornings (max ±5 min), few products to buy.
+const STAPLES = ["Skyr naturel 1 kg (2x)", "Havermout", "Diepvries rood fruit", "Bananen", "Appels", "Eieren 10 stuks", "Volkoren brood", "Kipfilet beleg", "30+ kaas plakken", "Hüttenkäse", "Volkoren wraps", "Tuna in water (3 blikjes)", "Komkommer", "Cherrytomaatjes", "Magere kwark 1 kg"];
 const MEALS = {
   ontbijt: [
-    { t: "Skyr naturel (250 g) met 40 g havermout en blauwe bessen", p: 33, k: 380 },
-    { t: "2 volkoren boterhammen met 30+ kaas + 2 gekookte eieren", p: 32, k: 430 },
-    { t: "Omelet van 3 eieren met spinazie + 1 volkoren boterham", p: 27, k: 340 },
-    { t: "Magere kwark (250 g) met muesli en banaan", p: 28, k: 360 },
-    { t: "2 volkoren boterhammen: 1 met kipfilet, 1 met pindakaas + glas melk", p: 30, k: 420 },
-    { t: "Overnight oats met skyr, chiazaad en appel (avond ervoor maken)", p: 30, k: 390 },
+    { t: "Skyr-bowl: 250 g skyr, 40 g havermout, handje diepvriesfruit", p: 33, k: 380, prep: "2 min" },
+    { t: "2 volkoren boterhammen met 30+ kaas + 2 eieren (gekookt op voorraad)", p: 32, k: 430, prep: "3 min" },
+    { t: "Overnight oats: skyr, havermout en banaan (avond ervoor in een bakje)", p: 30, k: 400, prep: "0 min" },
+    { t: "Omelet van 3 eieren met tomaat + 1 volkoren boterham", p: 27, k: 340, prep: "8 min" },
   ],
   snack1: [
-    { t: "Magere kwark (200 g) met fruit", p: 18, k: 160 },
-    { t: "2 gekookte eieren + komkommer", p: 13, k: 160 },
-    { t: "Proteïnereep (AH-huismerk)", p: 20, k: 200 },
-    { t: "Handje ongezouten noten + appel", p: 6, k: 250 },
-    { t: "Cottage cheese met tomaat en peper", p: 15, k: 130 },
+    { t: "Banaan + 1 gekookt ei", p: 7, k: 170, prep: "0 min" },
+    { t: "Magere kwark (200 g) met wat diepvriesfruit", p: 18, k: 150, prep: "1 min" },
+    { t: "Appel + 2 plakjes 30+ kaas", p: 10, k: 190, prep: "0 min" },
   ],
   lunch: [
-    { t: "2 volkoren wraps met kipfilet, sla en komkommer", p: 35, k: 450 },
-    { t: "Salade met tonijn, ei, kikkererwten en tomaat", p: 38, k: 460 },
-    { t: "Bedrijfsrestaurant: soep + volkoren broodje kip of ei (geen kroket)", p: 30, k: 500 },
-    { t: "3 volkoren boterhammen: kipfilet, 30+ kaas, hüttenkäse + rauwkost", p: 34, k: 480 },
-    { t: "Restje avondeten van gisteren", p: 30, k: 500 },
+    { t: "2 volkoren wraps met kipfilet, hüttenkäse en komkommer", p: 35, k: 450, prep: "4 min" },
+    { t: "3 volkoren boterhammen: kipfilet, 30+ kaas, hüttenkäse + tomaatjes", p: 34, k: 480, prep: "4 min" },
+    { t: "Tonijnwrap: tonijn, hüttenkäse, tomaat en komkommer", p: 38, k: 430, prep: "4 min" },
+    { t: "Restje avondeten van gisteren", p: 30, k: 500, prep: "0 min" },
   ],
   snack2: [
-    { t: "Eiwitshake met halfvolle melk", p: 30, k: 210 },
-    { t: "Skyr drink + banaan", p: 20, k: 230 },
-    { t: "Rolletjes kipfilet of rookvlees met komkommer", p: 15, k: 90 },
-    { t: "Rijstwafels met hüttenkäse en tomaat", p: 12, k: 150 },
-    { t: "Magere kwark (200 g) met kaneel", p: 18, k: 140 },
+    { t: "Hüttenkäse (200 g) met cherrytomaatjes", p: 22, k: 170, prep: "1 min" },
+    { t: "Magere kwark (200 g) met kaneel", p: 18, k: 140, prep: "1 min" },
+    { t: "2 gekookte eieren + komkommer", p: 13, k: 160, prep: "0 min" },
+  ],
+  koffie: [
+    { t: "Zwarte koffie of americano", p: 0, k: 5 },
+    { t: "Espresso of dubbele espresso", p: 0, k: 3 },
+    { t: "Koffie met een scheutje halfvolle melk", p: 1, k: 20 },
+    { t: "Groene thee of matcha zonder suiker", p: 0, k: 5 },
+    { t: "Cola zero (ook cafeïne)", p: 0, k: 1 },
+    { t: "Cappuccino, halfvolle melk, geen suiker (af en toe)", p: 4, k: 60 },
   ],
   avond: [
     { t: "Thee of bruiswater, niets erbij", p: 0, k: 0 },
     { t: "Magere kwark (150 g) met kaneel", p: 14, k: 100 },
-    { t: "Cappuccino met halfvolle melk, zonder suiker", p: 4, k: 60 },
   ],
 };
-const SLOTNAME = { extra: "Iets extra's", ontbijt: "Ontbijt", snack1: "Tussendoor", lunch: "Lunch", snack2: "Middagsnack", diner: "Avondeten", avond: "Avond" };
+// Fixed weekly rotation (index into MEALS per weekday ma..zo): few products, still some variety.
+const ROT = { ontbijt: [0, 1, 0, 1, 2, 3, 3], snack1: [0, 1, 2, 0, 1, 2, 0], lunch: [0, 1, 2, 0, 1, 3, 2], snack2: [0, 1, 0, 2, 0, 1, 0], koffie: [0, 0, 0, 0, 0, 0, 0], avond: [0, 1, 0, 1, 0, 0, 1] };
+const SLOTNAME = { extra: "Iets extra's", koffie: "Koffiemoment", ontbijt: "Ontbijt + koffie", snack1: "Tussendoor", lunch: "Lunch", snack2: "Middagsnack", diner: "Avondeten", avond: "Avond" };
 const seeded = (str) => { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-const pickFor = (slot, d) => { const a = MEALS[slot]; return a[seeded(d + slot + S.slot) % a.length]; };
+const pickFor = (slot, d) => { const a = MEALS[slot]; const i = (new Date(d + "T12:00:00").getDay() + 6) % 7; return a[(ROT[slot] ? ROT[slot][i] : seeded(d + slot)) % a.length]; };
 function foodOf(d) { return ((S.c[d] || {}).food || []); }
 function totals(d) { return foodOf(d).reduce((a, f) => ({ p: a.p + (f.p || 0), k: a.k + (f.k || 0) }), { p: 0, k: 0 }); }
 function saveFood(list) {
@@ -348,6 +352,7 @@ function dayPlan(d = today()) {
   const sport = plan && !/^(rust|-|niets)$/i.test(plan) && !/^(core|opdruk|core \+ opdruk)/i.test(pl);
   if (sport) { const m = plan.match(/(\d{1,2})[:.](\d{2})/); it.push({ t: m ? `${m[1].padStart(2, "0")}:${m[2]}` : we ? "10:00" : "20:00", k: "move", title: plan, sub: "Training van vandaag" }); }
   else it.push({ t: "13:00", k: "move", title: "15 minuten wandelen", sub: wd === "di" ? "Met de kinderen naar buiten telt ook" : "Na de lunch, trap in plaats van lift" });
+  it.push({ t: "14:00", slot: "koffie", note: "Laatste cafeïne van de dag; daarna water of thee" });
   it.push({ t: "15:30", slot: "snack2" });
   it.push({ t: "17:45", slot: "diner", meal });
   if (pl.includes("core")) it.push({ t: "19:30", k: "core", title: "Core 12 minuten", sub: "Als de kinderen slapen", start: "core" });
@@ -367,14 +372,19 @@ function itemText(x) {
   const d = today();
   if (x.slot) { const got = foodOf(d).filter((f) => f.slot === x.slot); if (got.length) return { title: SLOTNAME[x.slot], sub: got.map((f) => f.t).join(" + ") + ` · ${fmt0(got.reduce((a, f) => a + (f.p || 0), 0))} g eiwit` };
     if (x.slot === "diner") return { title: "Avondeten", sub: x.meal ? `${x.meal.meal}${x.meal.protein ? ` · ±${fmt0(x.meal.protein)} g eiwit` : ""}` : "Nog geen weekmenu. Tik om te kiezen." };
-    const s = pickFor(x.slot, d); return { title: SLOTNAME[x.slot], sub: `Idee: ${s.t} · ${s.p} g eiwit` }; }
+    const s = pickFor(x.slot, d); if (x.slot === "koffie") return { title: "Koffiemoment", sub: `${s.t}. ${x.note}` };
+    return { title: SLOTNAME[x.slot], sub: `${s.t} · ${s.p} g eiwit${s.prep ? " · " + s.prep : ""}` }; }
   return { title: x.title, sub: x.sub };
 }
 function nextIdx(items) { const n = nowMin(); let i = items.findIndex((x) => !itemDone(x) && hm(x.t) + 90 >= n); return i; }
 function meterHTML() {
   const p = P(), t = totals(today()); const pp = Math.min(100, Math.round((t.p / (p.protein || 1)) * 100)), kp = Math.min(100, Math.round((t.k / (p.kcal || 1)) * 100));
   const left = Math.max(0, (p.protein || 0) - t.p);
-  return `<div class="meter"><div class="mrow"><span>Eiwit</span><b class="num">${fmt0(t.p)} <small>/ ${fmt0(p.protein)} g</small></b></div><div class="bar"><i style="width:${pp}%"></i></div></div>
+  const d = today(), wd = WD[new Date().getDay()], din = daysOf(weekKey(0))[wd];
+  const got = (slot) => { const f = foodOf(d).filter((x) => x.slot === slot); return f.length ? f.map((x) => x.t).join(" + ") : null; };
+  const line = (lab, slot, fb) => `<li><span class="tiny mute">${lab}</span><span>${esc(got(slot) || fb)}${got(slot) ? " ✓" : ""}</span></li>`;
+  const menu = `<ul class="daymenu">${line("Ontbijt", "ontbijt", pickFor("ontbijt", d).t)}${line("Lunch", "lunch", pickFor("lunch", d).t)}${line("Tussendoor", "snack1", pickFor("snack1", d).t + " · " + pickFor("snack2", d).t)}${line("Avondeten", "diner", din ? din.meal : "Nog niet gekozen")}<li><span class="tiny mute">Drinken</span><span>Water of bruiswater, ±2 liter. Koffie zwart of met een scheutje melk; na 14:00 geen cafeïne meer.</span></li></ul>`;
+  return menu + `<div class="meter" style="margin-top:14px"><div class="mrow"><span>Eiwit</span><b class="num">${fmt0(t.p)} <small>/ ${fmt0(p.protein)} g</small></b></div><div class="bar"><i style="width:${pp}%"></i></div></div>
   <div class="meter"><div class="mrow"><span>Calorieën</span><b class="num">${fmt0(t.k)} <small>/ ${fmt0(p.kcal)} kcal</small></b></div><div class="bar k${t.k > p.kcal ? " over" : ""}"><i style="width:${kp}%"></i></div></div>
   <p class="tiny mute" style="margin-top:8px">${t.p >= (p.protein || 0) ? "✓ Eiwitdoel gehaald." : t.p ? `Nog ${fmt0(left)} g eiwit. ${left > 40 ? "Neem eiwit bij elke maaltijd die nog komt." : "Een kwark of shake maakt het af."}` : "Tik op een maaltijd in je dagschema om hem te loggen. Zo zie je of je je eiwit haalt."}</p>
   <div class="chips" style="margin-top:6px"><button type="button" data-add="10">+10 g eiwit</button><button type="button" data-add="25">+ shake 25 g</button><button type="button" data-add="custom">Iets anders…</button></div>`;
@@ -684,7 +694,8 @@ function viewMenu() {
       <p class="tiny mute" style="margin-bottom:8px">Vink af wat je al in huis hebt of al gekocht hebt. Afgevinkte dingen gaan niet mee naar AH.</p>
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
       <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
-      <div class="grid2" style="margin-top:12px"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
+      <button class="btn ghost block" id="addStaples" style="margin-top:12px">+ Basis voor ontbijt, lunch en tussendoor</button>
+      <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
     </div>
     ${list.length ? `<div class="card" style="margin-top:12px">
       <h3>Naar Albert Heijn</h3>
@@ -709,6 +720,7 @@ function viewMenu() {
   $("#shopList").onkeydown = (e) => { if ((e.key === " " || e.key === "Enter") && e.target.matches("[data-id]")) { e.preventDefault(); e.target.click(); } };
   $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const item = { id: newId(), t: v, done: false, at: Date.now() }; $("#shopIn").value = ""; kept.shopIn = ""; $("#shopIn").blur(); mutateMenu((m) => { m.shopping.push(item); }); };
   $("#clearDone").onclick = () => { if (!S.menu) return; const gone = new Set(shopList().filter((x) => x.done).map(itemKey)); mutateMenu((m) => { m.shopping = m.shopping.filter((x) => !gone.has(itemKey(x))); }); toast("Opgeruimd"); };
+  $("#addStaples").onclick = () => { const have = new Set(list.map((x) => x.t.toLowerCase())); const add = STAPLES.filter((t) => !have.has(t.toLowerCase())).map((t) => ({ id: newId(), t, done: false, at: Date.now() })); if (!add.length) { toast("Staat er al op"); return; } mutateMenu((m) => { m.shopping.push(...add); }); toast(`${add.length} basisproducten toegevoegd`); };
   const ca = $("#clearAll"); let caT; ca.onclick = () => { if (!list.length) return; if (ca.dataset.sure) { clearTimeout(caT); clearShopping(); return; } ca.dataset.sure = "1"; ca.textContent = "Zeker? Tik nog eens"; ca.classList.add("warn"); caT = setTimeout(() => { delete ca.dataset.sure; ca.textContent = "Lijst leegmaken"; ca.classList.remove("warn"); }, 3000); };
   const toAH = async (action, btn) => {
     const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
@@ -1084,6 +1096,7 @@ function context() {
   return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null, x.restingHR || null, x.activeKcal || null]), weekmenu: Object.fromEntries([["deze", 0], ["volgende", 1]].map(([n, o]) => [n, Object.fromEntries(Object.entries(daysOf(weekKey(o))).map(([k, x]) => [k, x && x.meal]))])), boodschappen: shopList().map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
 }
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
+Ontbijt, lunch en tussendoortjes komen uit een vaste kleine set basisproducten (skyr, havermout, diepvriesfruit, eieren, volkoren brood en wraps, kipfilet, 30+ kaas, hüttenkäse, tonijn, kwark, komkommer, tomaat, banaan, appel) met hooguit 5 minuten bereiding; stel geen ontbijt of lunch voor die extra producten of veel tijd vragen. Herhaling is prima. Cappuccino is vervangen door zwarte koffie, americano of espresso; na 14:00 geen cafeïne.
 Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
 De app heeft een Training-scherm: core 12 min, plank 2x per dag (30 sec, +10/week tot 90), opdrukschool (Jeroens ellebogen gaan te ver opzij; doel ±45°).
 Maaltijden: baseer het weekmenu altijd op echte Allerhande-recepten via search_recipes (zoek per dag) en geef bij set_week_menu het recipeId mee; verzin geen recepten. Check prijzen met find_products als budget ertoe doet.

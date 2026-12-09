@@ -374,3 +374,6 @@ ol.steps li{margin-bottom:8px}
 .back{font-weight:600;color:var(--hot);font-size:15px;padding:6px 0}
 .planrow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center}.planrow b{text-transform:capitalize;font-weight:600}
 .seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.daymenu{display:flex;flex-direction:column;gap:8px}
+.daymenu li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;font-size:14px;line-height:1.35}
+.daymenu li .tiny{padding-top:2px}
