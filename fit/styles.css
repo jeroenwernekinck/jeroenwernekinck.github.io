@@ -557,3 +557,8 @@ ol.steps li{margin-bottom:8px}
 .pfill.dim{opacity:.45}
 .pp{display:flex;gap:6px;align-items:baseline;font-weight:600}.pp span{flex:none;width:18px;height:18px;border-radius:50%;background:var(--surface-2);font-size:11px;display:inline-grid;place-items:center;color:var(--mute)}
 @media (max-width:360px){.tbtns{gap:10px}.tb{width:54px;height:54px}}
+/* v35: what each item is for, photo logging */
+.shop .sit{display:flex;flex-direction:column;gap:1px}.shop .sit small{font-size:12px;color:var(--mute);font-weight:400;text-decoration:none}
+.phprev{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:16px;margin-top:10px}.phprev.sm{max-height:150px}
+.phn{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
+.phitems{margin-top:10px;border-top:1px solid var(--line)}.phitems div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.phitems em{color:var(--mute);font-style:normal;font-size:12px}.phitems .num{white-space:nowrap;color:var(--mute);font-size:13px}

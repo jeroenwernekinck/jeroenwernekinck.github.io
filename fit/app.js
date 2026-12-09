@@ -463,7 +463,7 @@ function meterHTML() {
   return `<div class="meter"><div class="mrow"><span>Eiwit</span><b class="num">${fmt0(t.p)} <small>/ ${fmt0(p.protein)} g</small></b></div><div class="bar"><i style="width:${pp}%"></i></div></div>
   <div class="meter"><div class="mrow"><span>Calorieën</span><b class="num">${fmt0(t.k)} <small>/ ${fmt0(p.kcal)} kcal</small></b></div><div class="bar k${t.k > p.kcal ? " over" : ""}"><i style="width:${kp}%"></i></div></div>
   <p class="tiny mute" style="margin-top:8px">${t.p >= (p.protein || 0) ? "✓ Eiwitdoel gehaald." : t.p ? `Nog ${fmt0(left)} g eiwit. ${left > 40 ? "Neem eiwit bij elke maaltijd die nog komt." : "Een kwark of shake maakt het af."}` : "Tik op een maaltijd in je dagschema om hem te loggen. Zo zie je of je je eiwit haalt."}</p>
-  <div class="chips" style="margin-top:6px"><button type="button" data-add="10">+10 g eiwit</button><button type="button" data-add="25">+ shake 25 g</button><button type="button" data-add="custom">Iets anders…</button></div>`;
+  <div class="chips" style="margin-top:6px"><button type="button" data-add="10">+10 g eiwit</button><button type="button" data-add="25">+ shake 25 g</button><button type="button" data-add="photo">📷 Foto</button><button type="button" data-add="custom">Iets anders…</button></div>`;
 }
 function openMeals(items) { const n = nowMin(); return items.filter((x) => x.slot && PLAN_SLOTS.includes(x.slot) && hm(x.t) + 60 < n && itemDone(x) === false && (() => { const pm = myPlan(x.slot); return x.slot === "diner" ? pm.recipe && !pm.off : pm.item; })()); }
 function catchUp() { const items = dayPlan(); const open = openMeals(items); if (!open.length) return; const add = open.map((x) => { const pm = myPlan(x.slot); const it = x.slot === "diner" ? { t: pm.recipe.meal, p: Math.round(pm.recipe.protein || 30), k: Math.round(pm.recipe.kcal || 600) } : pm.item; return { slot: x.slot, t: it.t, p: it.p, k: it.k, at: Date.now() }; });
@@ -512,7 +512,8 @@ function mealSheet(x) {
     ${got.length ? `<div class="card flat small" style="margin-top:10px">✓ Gelogd: ${got.map((f) => esc(f.t)).join(" + ")} <button class="link small" id="mUndo">Weghalen</button></div>` : ""}
     ${planned ? `<div class="planned"><small>Gepland</small><b>${esc(planned.t)}</b><span class="tiny mute">${planned.p} g eiwit · ${planned.k} kcal</span>${planned.how ? `<p class="small" style="margin-top:6px">${esc(planned.how)}</p>` : ""}<button class="btn block" id="mAte" style="margin-top:10px">${got.length ? "Vervang door gepland" : "Gegeten zoals gepland"}</button>${x.slot === "diner" && pm.recipe && pm.recipe.recipeId ? `<button class="btn ghost block" id="mRecipe" style="margin-top:8px">Bekijk recept</button>` : ""}</div>` : isPlan ? `<p class="small mute" style="margin-top:8px">${pm.off || pm.mine === false ? "Niet thuis gepland. Wat at je?" : "Niets gepland."}</p>` : ""}
     ${others.length ? `<div class="section-title" style="margin-top:14px"><h3>${planned ? "Toch iets anders" : x.slot === "avond" || x.slot === "koffie" ? "Wat neem je?" : "Wat at je?"}</h3></div><div class="stack" style="gap:8px" id="mOpts">${others.map((o, n) => `<button class="mopt" data-o="${n}"><span><b>${esc(o.t)}</b></span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>` : ""}
-    <details style="margin-top:14px"${!planned && !others.length ? " open" : ""}><summary class="link">Zelf invullen</summary>
+    <button class="btn ghost block" id="mPhoto" style="margin-top:14px">📷 Iets anders gegeten? Maak een foto</button>
+    <details style="margin-top:10px"${!planned && !others.length ? " open" : ""}><summary class="link">Zelf invullen</summary>
     <form id="mF" class="stack" style="gap:6px;margin-top:8px"><input id="mT" placeholder="Wat at je?" required><div class="grid2"><input id="mP" type="number" inputmode="numeric" placeholder="Eiwit (g)"><input id="mK" type="number" inputmode="numeric" placeholder="kcal"></div><button class="btn block">Loggen</button></form></details>
     ${isPlan ? `<button class="link small" id="mPlan" style="margin-top:14px">Plan voor vandaag aanpassen</button>` : ""}`, (el) => {
     const add = (f) => { saveFood(foodOf(today()).filter((y) => y.slot !== x.slot || x.slot === "avond" || x.slot === "extra").concat([Object.assign({ slot: x.slot, at: Date.now() }, f)])); closeSheet(); toast(`${SLOTNAME[x.slot]} gelogd · ${f.p || 0} g eiwit`); };
@@ -520,9 +521,47 @@ function mealSheet(x) {
     const mo = $("#mOpts", el); if (mo) mo.onclick = (e) => { const b = e.target.closest("[data-o]"); if (!b) return; const o = others[+b.dataset.o]; add({ t: o.t, p: o.p, k: o.k }); };
     const rb = $("#mRecipe", el); if (rb) rb.onclick = () => recipeSheet(dayKeyOf(d), pm.recipe.recipeId, mondayOf(d));
     const u = $("#mUndo", el); if (u) u.onclick = () => { saveFood(foodOf(today()).filter((y) => y.slot !== x.slot)); closeSheet(); };
+    $("#mPhoto", el).onclick = () => { closeSheet(); photoFlow(x.slot); };
     const mp = $("#mPlan", el); if (mp) mp.onclick = () => slotSheet(mondayOf(d), dayKeyOf(d), x.slot);
     $("#mF", el).onsubmit = (e) => { e.preventDefault(); add({ t: $("#mT", el).value.trim(), p: num($("#mP", el).value) || 0, k: num($("#mK", el).value) || 0 }); };
   });
+}
+// Photo logging: shrink the photo in the browser, let the coach function estimate kcal/protein, then confirm before logging.
+function shortTitle(t) { const w = String(t || "").replace(/\s*\(.*?\)/g, "").split(/\s+/); return w.length > 3 ? w.slice(0, 3).join(" ") + "…" : w.join(" "); }
+function forText(list) { const m = new Map(); list.forEach(([sk, a]) => { if (!m.has(sk)) m.set(sk, a); }); const parts = [...m].map(([sk, a]) => (a ? `${sk} (${a})` : sk)); return parts.length ? "voor " + parts.join(", ") : ""; }
+function photoSlot() { const h = new Date().getHours(); const f = foodOf(today()); const has = (s) => f.some((y) => y.slot === s); return h < 10 && !has("ontbijt") ? "ontbijt" : h >= 11 && h < 14 && !has("lunch") ? "lunch" : h >= 17 && h < 20 && !has("diner") ? "diner" : "extra"; }
+function pickPhoto() { return new Promise((res) => { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.style.display = "none"; document.body.appendChild(i); i.onchange = () => { res(i.files && i.files[0]); i.remove(); }; i.click(); }); }
+async function shrinkPhoto(file, max = 1024) {
+  const url = URL.createObjectURL(file);
+  try { const img = await new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; });
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.72); } finally { URL.revokeObjectURL(url); }
+}
+async function photoFlow(slot) {
+  const file = await pickPhoto(); if (!file) return;
+  let img; try { img = await shrinkPhoto(file); } catch (e) { toast("Deze foto kon ik niet openen. Probeer een andere."); return; }
+  const SL = SLOTNAME[slot] || "Eten";
+  const ask = () => openSheet(`<h2>📷 ${esc(SL)}</h2><img class="phprev" src="${img}" alt="Jouw foto">
+    <label class="f">Wat zit erin? <span class="mute">(optioneel, maakt het nauwkeuriger)</span></label><input id="phH" placeholder="Bijv. 2 sneetjes, volle yoghurt, saus apart">
+    <button class="btn block" id="phGo" style="margin-top:12px">Schat calorieën en eiwit</button>
+    <p class="tiny mute" style="margin-top:8px">De foto gaat alleen voor deze inschatting naar het AI-model (Groq) en wordt niet bewaard.</p>`, (el) => { $("#phGo", el).onclick = () => run($("#phH", el).value.trim()); });
+  const run = async (hint) => {
+    openSheet(`<h2>📷 ${esc(SL)}</h2><img class="phprev" src="${img}" alt=""><div class="skeleton" style="height:120px;margin-top:12px"></div><p class="small mute" style="margin-top:8px">Even kijken wat er op je bord ligt…</p>`);
+    let d; try { const r = await sb.functions.invoke("coach", { body: { action: "photo", image: img, hint } }); if (r.error) { let c = {}; try { c = await r.error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); } d = r.data; }
+    catch (e) { openSheet(`<h2>Dat lukte niet</h2><p class="small mute">${e.message === "rate_limited" ? "Even te veel verzoeken. Probeer het over een minuut opnieuw." : "De inschatting lukte nu niet. Vul het zelf in of probeer opnieuw."}</p><div class="grid2" style="margin-top:12px"><button class="btn ghost" id="phM">Zelf invullen</button><button class="btn" id="phR">Opnieuw</button></div>`, (el) => { $("#phR", el).onclick = () => run(hint); $("#phM", el).onclick = () => mealSheet({ slot }); }); return; }
+    if (!d.items.length && !d.kcal) { openSheet(`<h2>Geen eten herkend</h2><p class="small mute">Probeer een foto van bovenaf, met het hele bord in beeld.</p><button class="btn block" id="phA" style="margin-top:12px">Andere foto</button>`, (el) => { $("#phA", el).onclick = () => { closeSheet(); photoFlow(slot); }; }); return; }
+    openSheet(`<h2>📷 ${esc(SL)}</h2><img class="phprev sm" src="${img}" alt="">
+      <label class="f">Gerecht</label><input id="phT" value="${esc(d.gerecht || "Maaltijd")}">
+      <div class="grid2" style="margin-top:8px"><label class="phn"><span>kcal</span><input id="phK" type="number" inputmode="numeric" value="${d.kcal}"></label><label class="phn"><span>Eiwit (g)</span><input id="phP" type="number" inputmode="numeric" value="${d.p}"></label></div>
+      ${d.items.length ? `<div class="phitems">${d.items.map((x) => `<div><span>${esc(x.t)}${x.gram ? ` <em>±${x.gram} g</em>` : ""}</span><span class="num">${x.kcal} kcal · ${x.p} g</span></div>`).join("")}</div>` : ""}
+      <p class="tiny mute" style="margin-top:6px">Inschatting, ${d.zeker === "hoog" ? "vrij zeker" : d.zeker === "laag" ? "onzeker: pas gerust aan" : "redelijk zeker"}. Portiegroottes zijn op een foto lastig; pas de getallen aan als je het beter weet.</p>
+      ${d.tip ? `<div class="card flat small" style="margin-top:10px">💡 ${esc(d.tip)}</div>` : ""}
+      <button class="btn block" id="phLog" style="margin-top:12px">Loggen als ${esc(SL.toLowerCase())}</button><button class="link small" id="phAgain" style="margin-top:10px">Opnieuw met extra info</button>`, (el) => {
+      $("#phAgain", el).onclick = ask;
+      $("#phLog", el).onclick = () => { const f = { slot, at: Date.now(), t: $("#phT", el).value.trim() || "Maaltijd (foto)", p: num($("#phP", el).value) || 0, k: num($("#phK", el).value) || 0, photo: true };
+        saveFood(foodOf(today()).filter((y) => y.slot !== slot || slot === "avond" || slot === "extra").concat([f])); closeSheet(); toast(`${SL} gelogd · ${f.p} g eiwit · ${f.k} kcal`); }; });
+  };
+  ask();
 }
 function closeDaySheet() {
   const c = S.c[today()] || {}; const t = totals(today()), p = P();
@@ -627,7 +666,7 @@ function viewToday() {
   </main>`;
   paintToday();
   $("#root").onclick = (e) => {
-    const ad = e.target.closest("[data-add]"); if (ad) { const v = ad.dataset.add; if (v === "custom") { mealSheet({ slot: "extra" }); return; } saveFood(foodOf(today()).concat([{ slot: "extra", t: v === "25" ? "Eiwitshake" : "Extra eiwit", p: +v, k: v === "25" ? 200 : 60, at: Date.now() }])); toast(`+${v} g eiwit`); return; }
+    const ad = e.target.closest("[data-add]"); if (ad) { const v = ad.dataset.add; if (v === "custom") { mealSheet({ slot: "extra" }); return; } if (v === "photo") { photoFlow(photoSlot()); return; } saveFood(foodOf(today()).concat([{ slot: "extra", t: v === "25" ? "Eiwitshake" : "Extra eiwit", p: +v, k: v === "25" ? 200 : 60, at: Date.now() }])); toast(`+${v} g eiwit`); return; }
     if (e.target.closest("[data-start]")) return;
     if (e.target.closest("#tlMore")) { showDone = !showDone; paintToday(); return; }
     const r = e.target.closest("[data-tl]"); if (r) onTimeline(+r.dataset.tl);
@@ -865,8 +904,8 @@ async function shopReview(key, off, onDone) {
   const cards = [];
   res.forEach((r, i) => { if (r.status !== "fulfilled") return; const k = dins[i]; const rc = r.value; const f = (PERS() + (plan.extra[k] || 0)) / (rc.servings || 4);
     cards.push({ kind: "recipe", title: rc.title, sub: `${DAYNAME[k]} · ${PERS() + (plan.extra[k] || 0)} porties`, image: rc.image || days[k].image,
-      items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null, src: k })) }); });
-  cards.push({ kind: "basis", title: "Ontbijt, lunch en tussendoor", sub: "Uit jullie weekplan, in hele verpakkingen", emoji: "🥣", items: plan.basics.filter((b) => !b.stock && !b.bakker).map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, pk: b.p, need: b.need })) });
+      items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null, src: `${k} ${shortTitle(rc.title)}` })) }); });
+  cards.push({ kind: "basis", title: "Ontbijt, lunch en tussendoor", sub: "Uit jullie weekplan, in hele verpakkingen", emoji: "🥣", items: plan.basics.filter((b) => !b.stock && !b.bakker).map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, pk: b.p, need: b.need, src: "ontbijt/lunch" })) });
   const bk = plan.basics.filter((b) => b.bakker); if (bk.length) cards.push({ kind: "bakker", title: "Bij de bakker", sub: "Niet via AH · komt apart op je lijst", emoji: "🥖", items: bk.map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, bakker: true })) });
   cards.push({ kind: "stock", title: "Voorraadkast", sub: "Alleen aanzetten wat op is", emoji: "🗄", items: plan.basics.filter((b) => b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "have", prod: null, raw: b.q, pk: b.p, need: b.need })).concat(PANTRY.map((t) => ({ name: t, q: null, unit: "", state: "have", prod: null }))) });
   let i = 0;
@@ -895,23 +934,23 @@ async function shopReview(key, off, onDone) {
     const sc = $("#scard"); let x0 = null; sc.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     sc.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (dx < -70 && i < cards.length - 1) { i++; render(); } else if (dx > 70 && i) { i--; render(); } }, { passive: true });
   };
-  // Summary: merge everything that is the same kind of product into whole packs
+  // Summary: merge everything that is the same kind of product into whole packs; every line says what it is for
   let lines = null;
   const buildLines = () => { const groups = new Map(), loose = new Map();
     cards.forEach((c) => c.items.forEach((it) => { if (it.state !== "buy") return;
       if (it.bakker) { loose.set("bk" + it.name, { t: "🥖 Bakker: " + it.name, q: it.raw || it.name, n: 1, from: [], bakker: true }); return; }
-      if (it.prod) { const k = "p" + it.prod.id; const x = loose.get(k) || { t: `${it.prod.title} ${it.prod.size || ""}`.trim(), q: it.name, prod: it.prod, n: 0, from: [] }; x.n++; loose.set(k, x); return; }
+      if (it.prod) { const k = "p" + it.prod.id; const x = loose.get(k) || { t: `${it.prod.title} ${it.prod.size || ""}`.trim(), q: it.name, prod: it.prod, n: 0, from: [] }; x.n++; if (it.src) x.from.push([it.src, 0]); loose.set(k, x); return; }
       let cg = it.pk && PROD_CANON[it.pk] ? { g: CANON.find((g) => g.k === PROD_CANON[it.pk]), amt: it.need } : canonOf(it.name, it.q, it.unit);
-      if (cg && cg.g) { const x = groups.get(cg.g.k) || { g: cg.g, amt: 0, names: new Set(), from: new Set() }; x.amt += cg.amt; x.names.add(it.pk ? "ontbijt/lunch" : it.name); if (it.src) x.from.add(it.src); groups.set(cg.g.k, x); return; }
-      const k = it.name.toLowerCase() + "|" + it.unit; const x = loose.get(k) || { t: it.name, unit: it.unit, q: 0, raw: it.raw || it.name, n: 0, from: [] }; x.q += Number(it.q) || 0; x.n++; if (it.src) x.from.push(it.src); loose.set(k, x); }));
+      if (cg && cg.g) { const x = groups.get(cg.g.k) || { g: cg.g, amt: 0, from: new Map() }; x.amt += cg.amt; const sk = it.src || it.name; x.from.set(sk, (x.from.get(sk) || 0) + cg.amt); groups.set(cg.g.k, x); return; }
+      const k = it.name.toLowerCase() + "|" + it.unit; const x = loose.get(k) || { t: it.name, unit: it.unit, q: 0, raw: it.raw || it.name, n: 0, from: [] }; x.q += Number(it.q) || 0; x.n++; if (it.src) x.from.push([it.src, Number(it.q) || 0]); loose.set(k, x); }));
     const out = [];
-    groups.forEach((x) => { const packs = packFor(x.g, x.amt); packs.forEach((pk, j) => out.push({ on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig · ${[...x.names].join(", ")}${x.from.size ? " (" + [...x.from].join(", ") + ")" : ""}` : "", prod: null })); });
-    loose.forEach((x) => out.push(x.prod ? { on: true, t: x.t + (x.n > 1 ? ` × ${x.n}` : ""), q: x.q, prod: x.prod } : { on: true, t: x.bakker ? x.t : x.q ? `${x.t} (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : x.t, q: x.bakker ? x.q : x.raw, merged: x.bakker ? "niet via AH" : x.n > 1 ? `uit ${x.n} recepten` : "", prod: null, bakker: !!x.bakker }));
+    groups.forEach((x) => { const packs = packFor(x.g, x.amt); packs.forEach((pk, j) => out.push({ on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig` : "", forWhat: j === 0 ? forText([...x.from].map(([sk, a]) => [sk, x.from.size > 1 ? fmtNeed(x.g, a) : ""])) : "", prod: null })); });
+    loose.forEach((x) => out.push(x.prod ? { on: true, t: x.t + (x.n > 1 ? ` × ${x.n}` : ""), q: x.q, prod: x.prod, forWhat0: forText(x.from) } : { on: true, t: x.bakker ? x.t : x.q ? `${x.t} (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : x.t, q: x.bakker ? x.q : x.raw, merged: x.bakker ? "niet via AH" : "", forWhat: x.bakker ? "" : forText(x.from.map(([sk, q]) => [sk, x.from.length > 1 && q ? `${fmtQ(q)} ${x.unit}`.trim() : ""])), prod: null, bakker: !!x.bakker }));
     return out.sort((a, b) => (b.merged ? 1 : 0) - (a.merged ? 1 : 0) || a.t.localeCompare(b.t, "nl")); };
   const summary = () => { if (!lines) lines = buildLines(); const n = lines.filter((l) => l.on).length;
     $("#sheetBody").innerHTML = `<div class="rdots">${cards.map(() => '<i class="on"></i>').join("")}<i class="on"></i></div>
       <h2>Samengevoegd</h2><p class="small mute">Zelfde soort product uit verschillende recepten is samengevoegd tot hele verpakkingen. Tik op een regel om een ander product te kiezen.</p>
-      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}` : l.t)}</b>${l.merged ? `<small>${esc(l.merged)}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
+      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}` : l.t)}</b>${l.merged || l.forWhat ? `<small>${esc([l.merged, l.forWhat].filter(Boolean).join(" · "))}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}${l.prod && l.forWhat0 ? `<small>${esc(l.forWhat0)}</small>` : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
       <div class="grid2 wsbar"><button class="btn ghost" id="sPrev">Vorige</button><button class="btn" id="sDone">Zet ${n} op de lijst</button></div>`;
     const el = $("#sheetBody");
     el.querySelector(".slist").onclick = async (e) => { const t = e.target.closest("[data-on]"); if (t) { lines[+t.dataset.on].on = !lines[+t.dataset.on].on; summary(); return; }
@@ -921,13 +960,13 @@ async function shopReview(key, off, onDone) {
         box.innerHTML = `<form class="row spq"><input class="grow" value="${esc(q)}" aria-label="Zoek product"><button class="btn sm">Zoek</button></form><div class="chips"><button type="button" data-q="${esc(q)} groot">Grootverpakking</button><button type="button" data-q="${esc(q)} diepvries">Diepvries</button><button type="button" data-q="AH ${esc(q)}">Huismerk</button></div>` + d.products.slice(0, 6).map((p, k) => `<button class="prow" data-p="${k}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : "<span></span>"}<span class="mtxt"><span class="mt">${esc(p.title)}</span><span class="tiny mute">${esc(p.size || "")}${p.perUnit ? " · " + euro(p.perUnit) + (p.perUnitLabel ? "/" + esc(p.perUnitLabel) : "") : ""}</span>${p.bonus ? `<span class="bonus">${esc(p.bonusText || "Bonus")}</span>` : ""}</span><span class="pprice num">${euro(p.now)}</span></button>`).join("");
         box.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); run(box.querySelector("input").value.trim()); };
         box.querySelector(".chips").onclick = (ev) => { const qq = ev.target.dataset.q; if (qq) run(qq); };
-        box.onclick = (ev) => { const pb = ev.target.closest("[data-p]"); if (!pb) return; const n = (l.t.match(/× (\d+)$/) || [])[1]; l.prod = d.products[+pb.dataset.p]; l.mult = n ? +n : 1; l.on = true; summary(); };
+        box.onclick = (ev) => { const pb = ev.target.closest("[data-p]"); if (!pb) return; const n = (l.t.match(/× (\d+)$/) || [])[1]; l.prod = d.products[+pb.dataset.p]; l.mult = n ? +n : 1; l.on = true; l.forWhat0 = l.forWhat0 || l.forWhat; summary(); };
       } catch (er) { box.innerHTML = '<p class="small err">AH reageert even niet.</p>'; } };
       run(q0); };
     $("#sPrev").onclick = () => { lines = null; i = cards.length - 1; render(); };
     $("#sDone").onclick = finish; };
   const finish = () => { const t = Date.now();
-    const items = lines.filter((l) => l.on).map((l) => l.prod ? { id: newId(), t: `${l.prod.title} ${l.prod.size || ""}`.trim() + (l.mult > 1 ? ` × ${l.mult}` : ""), q: l.q, productId: l.prod.id, price: l.prod.now, bonus: l.prod.bonus, done: false, at: t + 1 } : { id: newId(), t: l.t, q: l.q, done: false, at: t + 1, bakker: !!l.bakker || undefined });
+    const items = lines.filter((l) => l.on).map((l) => l.prod ? { id: newId(), t: `${l.prod.title} ${l.prod.size || ""}`.trim() + (l.mult > 1 ? ` × ${l.mult}` : ""), q: l.q, productId: l.prod.id, price: l.prod.now, bonus: l.prod.bonus, done: false, at: t + 1, for: l.forWhat0 || l.forWhat || undefined } : { id: newId(), t: l.t, q: l.q, done: false, at: t + 1, bakker: !!l.bakker || undefined, for: l.forWhat || undefined });
     S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Lijst klaar: ${items.length} items`); if (onDone) setTimeout(() => onDone(items.length), 450); else { S.tab = "menu"; draw(); } };
   render();
 }
@@ -1155,7 +1194,7 @@ function viewMenu() {
     <div class="card">
       ${list.length ? `<p class="tiny mute" style="margin-bottom:8px">Tik op wat je al hebt of gekocht hebt. Alleen open items gaan naar AH.</p>` : `<p class="small" style="margin-bottom:10px">Nog leeg. Maak hem in één keer uit het weekplan: avondeten, ontbijt, lunch en tussendoor, in hele verpakkingen.</p>`}
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Zelf iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
-      <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "Prijs?"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
+      <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span class="sit">${esc(x.t)}${x.for ? `<small>${esc(x.for)}</small>` : ""}</span></div>${x.bakker || /^🥖/.test(x.t) ? `<span class="pbtn set" style="opacity:.6">Bakker</span>` : `<button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "Prijs?"}</button>`}</li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
       ${list.length ? `<button class="btn block" id="ahList" style="margin-top:14px">Naar AH-app (${list.filter((x) => !x.done).length})</button>
       <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="weekShop">Uit plan</button><button class="btn ghost" id="moreShop" aria-expanded="false">Meer…</button></div>
       <div id="moreBox" class="stack" style="gap:8px;margin-top:8px;display:none">
