@@ -278,6 +278,8 @@ function checksHTML() {
   const rows = checkItems().map((i) => `<div class="check${c[i.k] ? " on" : ""}" role="checkbox" tabindex="0" aria-checked="${!!c[i.k]}" data-k="${i.k}"><span class="tick">${ICON_CHECK}</span><div class="label"><div>${esc(i.t)}</div>${i.s ? `<div class="sub">${esc(i.s)}</div>` : ""}</div></div>`);
   const st = stepsToday(); const hs = S.h[today()] && S.h[today()].steps;
   rows.push(`<div class="check${st && st >= (p.steps || 8000) ? " on" : ""}"><span class="tick">${ICON_CHECK}</span><div class="label"><div>Stappen</div><div class="sub">Doel ${fmt0(p.steps || 8000)}${hs ? ' · <span class="badge">Apple Gezondheid</span>' : ""}</div></div><input class="val num" id="stepsIn" type="number" inputmode="numeric" placeholder="0" value="${esc(st || "")}" aria-label="Stappen vandaag"></div>`);
+  const h = S.h[today()];
+  if (h && (h.restingHR || h.activeKcal || h.sleepHours || h.avgHR)) rows.push(`<div class="hstrip small mute">${[h.restingHR ? `<span><b class="num">${fmt0(h.restingHR)}</b> rusthartslag</span>` : "", h.sleepHours ? `<span><b class="num">${fmt1(h.sleepHours)}</b> u slaap</span>` : "", h.activeKcal ? `<span><b class="num">${fmt0(h.activeKcal)}</b> actieve kcal</span>` : ""].join("")}<span class="tiny">via Gezondheid ${h.at ? new Date(h.at).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }) : ""}</span></div>`);
   return rows.join("");
 }
 function ringSVG() { return `<svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52" stroke-width="12" fill="none"/><circle class="bar" id="ringBar" cx="60" cy="60" r="52" stroke-width="12" fill="none" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>`; }
@@ -809,7 +811,7 @@ function renderChat(extra) {
 }
 function context() {
   const p = P(); const since = new Date(); since.setDate(since.getDate() - 21); const s = ymd(since);
-  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null]), weekmenu: (S.menu && S.menu.days) || null, boodschappen: ((S.menu && S.menu.shopping) || []).map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
+  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null, x.restingHR || null, x.activeKcal || null]), weekmenu: (S.menu && S.menu.days) || null, boodschappen: ((S.menu && S.menu.shopping) || []).map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
 }
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
@@ -888,8 +890,16 @@ async function profileSheet() {
   <div class="section-title"><h3>Koppelingen</h3></div>
   <div class="card flat stack small" id="links">
     <div><b>Picnic</b> (bestelgeschiedenis)<p class="mute">Leest je laatste bezorgingen, zodat het menu en de coach weten wat jullie vaak eten.</p><div class="row" style="margin-top:8px"><button class="btn sm dark" id="pcBtn">${S.picnic ? "Opnieuw ophalen" : "Verbinden"}</button></div><div id="pcBox">${S.picnic ? picnicSummary(S.picnic) : ""}</div></div>
-<div><b>Albert Heijn-account</b> (lijstje en mandje)<p class="mute" id="ahStat">Status ophalen…</p><details style="margin-top:6px"><summary class="link">Koppelen met inlogsleutel</summary><form class="row" id="ahF" style="margin-top:8px"><input class="grow" id="ahTok" placeholder="Plak hier de refresh_token" autocomplete="off"><button class="btn sm">Koppel</button></form></details></div>
-    <div><b>Apple Gezondheid</b> (stappen, slaap, gewicht; ook van je Garmin of Apple Watch)<p class="mute">Een iPhone-opdracht stuurt elke avond je cijfers naar de app.</p><button class="btn sm dark" id="tokBtn" style="margin-top:8px">Instellen</button><div id="tokBox"></div></div>
+<div><b>Albert Heijn-account</b> (lijstje en mandje)<p class="mute" id="ahStat">Status ophalen…</p><details style="margin-top:6px" id="ahD"><summary class="link">Koppelen (eenmalig, op een computer)</summary>
+      <ol class="steps"><li>Open deze pagina op een <b>computer met Chrome of Edge</b>. Op de iPhone lukt dit niet: de AH-app vangt de inlog dan zelf af.</li>
+      <li>Open een nieuw tabblad en druk op <b>Cmd+Option+J</b> (Mac) of <b>Ctrl+Shift+J</b> (Windows). Er opent een paneel met het tabblad <b>Console</b>.</li>
+      <li>Klik hieronder op <b>Open AH-inlog</b> en log in met je eigen AH-account.</li>
+      <li>Daarna verschijnt in de Console een rode regel met <i>appie://login-exit?code=…</i>. Kopieer die hele link.</li>
+      <li>Plak hem hieronder. Doe dit binnen een halve minuut, de code verloopt snel. Te laat? Gewoon opnieuw inloggen.</li></ol>
+      <a class="btn sm dark" href="https://login.ah.nl/secure/oauth/authorize?client_id=appie&redirect_uri=appie://login-exit&response_type=code" target="_blank" rel="noopener" style="margin-top:8px">Open AH-inlog</a>
+      <form class="row" id="ahF" style="margin-top:8px"><input class="grow" id="ahTok" placeholder="Plak hier appie://login-exit?code=…" autocomplete="off" aria-label="AH-code"><button class="btn sm">Koppel</button></form>
+      <p class="tiny mute" style="margin-top:6px">Buikbende zet alleen producten op je lijstje of in je mandje. Bestellen en betalen doe je altijd zelf in de AH-app.</p></details></div>
+    <div><b>Apple Gezondheid</b> (stappen, workouts, hartslag, slaap, gewicht; ook van je Garmin of Apple Watch)<p class="mute" id="hkStat">${S.h[today()] ? "Vandaag al gegevens ontvangen." : "Een iPhone-opdracht stuurt een paar keer per dag je cijfers naar de app."}</p><button class="btn sm dark" id="tokBtn" style="margin-top:8px">Instellen</button><div id="tokBox"></div></div>
   </div>
   <div class="section-title"><h3>Gezin</h3></div>
   <div class="card flat small" id="fam">Laden…</div>
@@ -903,7 +913,11 @@ async function profileSheet() {
     $("#pcBtn", el).onclick = () => picnicFlow($("#pcBox", el));
     const ahStat = (c) => { const e = $("#ahStat", el); if (e) e.textContent = c ? "Gekoppeld. Gebruik bij Menu de knoppen Naar AH-lijstje en In AH-mandje." : "Nog niet gekoppeld."; };
     sb.functions.invoke("ah-account", { body: { action: "status" } }).then(({ data }) => ahStat(data && data.connected)).catch(() => ahStat(false));
-    $("#ahF", el).onsubmit = async (e) => { e.preventDefault(); const { data, error } = await sb.functions.invoke("ah-account", { body: { action: "connect", refreshToken: $("#ahTok", el).value } }); $("#ahTok", el).value = ""; if (error || !data.connected) toast("Koppelen lukte niet: sleutel ongeldig of verlopen"); else { toast("Albert Heijn gekoppeld"); ahStat(true); } };
+    const ahGo = async () => { const v = $("#ahTok", el).value.trim(); if (!v) return; $("#ahTok", el).value = ""; toast("Koppelen…");
+      const body = /code=|^[A-Za-z0-9_-]{8,64}$/.test(v) && !/^ey/.test(v) && v.length < 200 ? { action: "code", code: v } : { action: "connect", refreshToken: v };
+      const { data, error } = await sb.functions.invoke("ah-account", { body }); if (error || !data || !data.connected) toast("Dat lukte niet. De code is waarschijnlijk verlopen: log opnieuw in en plak sneller."); else { toast("Albert Heijn gekoppeld"); ahStat(true); const d = $("#ahD", el); if (d) d.open = false; } };
+    $("#ahF", el).onsubmit = (e) => { e.preventDefault(); ahGo(); };
+    $("#ahTok", el).addEventListener("paste", () => setTimeout(ahGo, 50));
     sb.from("households").select("invite_code").maybeSingle().then(({ data }) => { const f = $("#fam", el); if (!f) return; const other = SLOTS.find((x) => x !== S.slot); f.innerHTML = `Gezinscode: <b class="num">${esc((data && data.invite_code) || "–")}</b><p class="mute" style="margin-top:4px">${esc(nameOf(other))} maakt een eigen account en vult deze code in bij "Wie ben jij?".</p>`; });
   });
 }
@@ -922,12 +936,20 @@ async function shortcutSetup() {
   const url = cfg.supabaseUrl + "/functions/v1/health-ingest";
   box.innerHTML = `<p style="margin-top:10px">Je persoonlijke code (houd geheim):</p><code class="tok">${esc(data)}</code>
   <div class="row" style="margin-top:8px"><button class="btn sm" id="cpTok">Kopieer code</button><button class="btn sm ghost" id="cpUrl">Kopieer adres</button></div>
-  <ol class="steps"><li>Garmin: zet in de Garmin Connect-app de koppeling met <b>Apple Gezondheid</b> aan. Apple Watch doet dit vanzelf.</li>
-  <li>Open <b>Opdrachten</b> → <b>Automatisering</b> → <b>+</b> → <b>Tijdstip</b>: 21:30, dagelijks → <b>Voer direct uit</b>.</li>
-  <li>Actie <b>Zoek gezondheidsmonsters</b>: type <i>Stappen</i>, startdatum <i>vandaag</i>. Daarna <b>Bereken statistieken</b> → <i>Som</i>.</li>
-  <li>Optioneel: nog een <b>Zoek gezondheidsmonsters</b> voor <i>Gewicht</i>, sorteer op nieuwste, limiet 1.</li>
-  <li>Actie <b>Haal inhoud van URL op</b>: plak het adres, methode <b>POST</b>, verzoek <b>JSON</b> met velden <i>token</i> (je code), <i>steps</i> (de som) en eventueel <i>weight</i>.</li>
-  <li>Tik één keer op ▶︎ om te testen. Je stappen verschijnen dan bij Vandaag met het label Apple Gezondheid.</li></ol>
+  <p class="small" style="margin-top:12px"><b>1. Garmin naar Gezondheid</b></p>
+  <ol class="steps"><li>Garmin Connect → Meer → Instellingen → Verbonden apps → <b>Apple Gezondheid</b>: zet alles aan (stappen, activiteiten, hartslag, slaap, gewicht).</li></ol>
+  <p class="small"><b>2. De opdracht maken</b> <span class="mute">(Opdrachten-app → + , noem hem "Buikbende")</span></p>
+  <p class="tiny mute">Zoek acties via de zoekbalk onderin op het woord <i>gezondheid</i>. Elke regel hieronder is één actie.</p>
+  <ol class="steps">
+  <li><b>Zoek gezondheidsmonsters</b> · type <i>Stappen</i> · startdatum <i>is vandaag</i>. Dan <b>Bereken statistieken</b> → <i>Som</i>.</li>
+  <li>Herhaal dat voor <i>Actieve energie</i> (ook <i>Som</i>).</li>
+  <li><b>Zoek gezondheidsmonsters</b> · type <i>Rusthartslag</i> · sorteer op <i>Startdatum, nieuwste eerst</i> · limiet <i>1</i>. Doe hetzelfde voor <i>Gewicht</i>.</li>
+  <li>Workouts: <b>Zoek gezondheidsmonsters</b> · type <i>Workouts</i> · startdatum <i>is vandaag</i>. Dan <b>Herhaal met elk</b>, met daarin een <b>Tekst</b>-actie:<br><code class="tok">Type | Duur | Bron</code><br>(tik op de woorden en kies de echte velden van het <i>Herhaalonderdeel</i>). Na het Herhaal-blok: <b>Combineer tekst</b> met <i>Nieuwe regel</i>.</li>
+  <li><b>Haal inhoud van URL op</b> · plak het adres · methode <i>POST</i> · verzoektekst <i>JSON</i> met de velden:<br><code class="tok">token</code> je code · <code class="tok">steps</code> · <code class="tok">activeKcal</code> · <code class="tok">restingHR</code> · <code class="tok">weight</code> · <code class="tok">workouts</code> (de gecombineerde tekst).</li>
+  <li>Tik op ▶︎. Bij Vandaag verschijnen je stappen, rusthartslag en actieve kcal; workouts staan bij Voortgang.</li></ol>
+  <p class="small"><b>3. Automatisch laten lopen</b></p>
+  <ol class="steps"><li>Opdrachten → <b>Automatisering</b> → + → <b>Tijdstip</b> → bijv. 12:00, dagelijks → <b>Voer direct uit</b> → kies "Buikbende". Maak er nog een voor 18:00 en 22:00. Dubbel sturen kan geen kwaad.</li></ol>
+  <p class="tiny mute">Kun je het type <i>Workouts</i> niet kiezen op jouw iOS-versie, sla stap 4 dan over: stappen, hartslag en gewicht komen toch door. Slaap volgt later.</p>
   <p class="tiny mute">De namen van de acties kunnen per iOS-versie iets verschillen.</p>`;
   const cp = async (t, m) => { try { await navigator.clipboard.writeText(t); toast(m); } catch (e) { toast("Kopiëren lukte niet"); } };
   $("#cpTok").onclick = () => cp(data, "Code gekopieerd"); $("#cpUrl").onclick = () => cp(url, "Adres gekopieerd");
