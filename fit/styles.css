@@ -547,3 +547,13 @@ ol.steps li{margin-bottom:8px}
 .daysel{display:flex;justify-content:space-between;align-items:center;background:var(--surface-2);border-radius:14px;padding:8px 12px;margin-top:12px;font-weight:600;font-size:14px}
 .tlmore{display:block;width:100%;text-align:left;padding:10px 16px;font-size:13px;font-weight:600;color:var(--ok);border-bottom:1px solid var(--line)}
 .tcard .tph{height:170px}
+/* v34: undo, per-person picks */
+.tb.undo{width:44px;height:44px;font-size:20px;color:var(--ink)}.tb.undo:disabled{opacity:.3}
+.forsel{display:flex;gap:6px;margin:8px 0 6px;background:var(--surface-2);padding:4px;border-radius:99px}
+.forsel button{flex:1;height:34px;border-radius:99px;font-weight:700;font-size:13px;color:var(--mute)}
+.forsel button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.pfill{display:grid;grid-template-columns:18px 1fr;column-gap:8px;align-items:center;margin-top:4px}
+.pfill b{grid-row:span 2;font-size:13px}.pfill .fillbar{margin-top:0;height:6px}.pfill .tiny{color:var(--mute)}
+.pfill.dim{opacity:.45}
+.pp{display:flex;gap:6px;align-items:baseline;font-weight:600}.pp span{flex:none;width:18px;height:18px;border-radius:50%;background:var(--surface-2);font-size:11px;display:inline-grid;place-items:center;color:var(--mute)}
+@media (max-width:360px){.tbtns{gap:10px}.tb{width:54px;height:54px}}
