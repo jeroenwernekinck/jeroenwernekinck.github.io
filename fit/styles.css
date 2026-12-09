@@ -327,3 +327,4 @@ ol.steps li{margin-bottom:8px}
 .mmap .m-s{fill:color-mix(in srgb,#ff4d2e 55%,#2f554f)}
 .tw-hero .tw-img{transform:translateY(-17%)}
 .hstrip{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:10px 4px 2px}.hstrip b{color:var(--ink);font-size:15px}.hstrip .tiny{margin-left:auto}
+.btn.warn{background:var(--hot);color:#fff}

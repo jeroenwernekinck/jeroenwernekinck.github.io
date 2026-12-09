@@ -442,25 +442,37 @@ function viewMenu() {
     <button class="btn ghost block" style="margin-top:12px" data-ask="Stel een weekmenu voor">Nieuw weekmenu via de coach</button>
     <div class="section-title"><h2>Boodschappen</h2><span class="tiny mute num">${list.filter((x) => !x.done).length} open${total ? " · ± " + euro(total) : ""}</span></div>
     <div class="card">
+      <p class="tiny mute" style="margin-bottom:8px">Vink af wat je al in huis hebt of al gekocht hebt. Afgevinkte dingen gaan niet mee naar AH.</p>
       <form class="row" id="shopForm"><input class="grow" id="shopIn" placeholder="Iets toevoegen"><button class="btn sm" aria-label="Toevoegen">+</button></form>
       <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
-      <div class="grid2" style="margin-top:12px"><button class="btn dark" id="ahList">Naar AH-lijstje</button><button class="btn dark" id="ahCart">In AH-mandje</button></div>
-      <div class="grid2" style="margin-top:8px"><button class="btn lime" id="copyShop">Kopieer lijst</button><button class="btn ghost" id="clearDone">Afgevinkt weg</button></div>
-      <p class="tiny mute" style="margin-top:10px">Tik op "AH €" om de goedkoopste variant te kiezen. "Naar AH-lijstje" zet alles op Mijn lijstje in de AH-app; het mandje werkt alleen met gekozen producten.</p>
+      <div class="grid2" style="margin-top:12px"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
     </div>
+    ${list.length ? `<div class="card" style="margin-top:12px">
+      <h3>Naar Albert Heijn</h3>
+      <p class="small mute" style="margin-top:4px">Stuurt de <b>${list.filter((x) => !x.done).length} open items</b> in één keer naar je AH-app. Afrekenen doe je daar zelf.</p>
+      <div class="stack" style="gap:8px;margin-top:10px">
+        <button class="btn dark block" id="ahList">Zet op AH-lijstje (${list.filter((x) => !x.done).length})</button>
+        <button class="btn ghost block" id="ahCart">In AH-mandje (${list.filter((x) => !x.done && x.productId).length} met gekozen product)</button>
+        <button class="btn ghost block" id="copyShop">Kopieer als tekst</button>
+      </div>
+      <p class="tiny mute" style="margin-top:10px"><b>Lijstje</b>: alles komt bij "Mijn lijstje" in de AH-app. <b>Mandje</b>: alleen items waarvoor je via "AH €" een product koos; die liggen meteen klaar om te bestellen.</p>
+      <div id="ahDone"></div>
+    </div>` : ""}
   </main>`;
   $("#root").querySelectorAll(".mday").forEach((b) => (b.onclick = () => dayMenuSheet(b.dataset.day)));
   $("#shopList").onclick = (e) => { const pb = e.target.closest("[data-p]"); if (pb) { productSheet(pb.dataset.p); return; } const r = e.target.closest("[data-id]"); if (!r) return; const k = r.dataset.id; const cur = ((S.menu && S.menu.shopping) || []).find((x) => itemKey(x) === k); if (!cur) return; const on = !cur.done; if (navigator.vibrate) navigator.vibrate(8); mutateMenu((m) => { const x = m.shopping.find((y) => itemKey(y) === k); if (x) x.done = on; }); };
   $("#shopList").onkeydown = (e) => { if ((e.key === " " || e.key === "Enter") && e.target.matches("[data-id]")) { e.preventDefault(); e.target.click(); } };
   $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const item = { id: newId(), t: v, done: false }; $("#shopIn").value = ""; kept.shopIn = ""; $("#shopIn").blur(); mutateMenu((m) => { m.shopping.push(item); }); };
   $("#clearDone").onclick = () => { if (!S.menu) return; const gone = new Set((S.menu.shopping || []).filter((x) => x.done).map(itemKey)); mutateMenu((m) => { m.shopping = m.shopping.filter((x) => !gone.has(itemKey(x))); }); toast("Opgeruimd"); };
+  const ca = $("#clearAll"); let caT; ca.onclick = () => { if (!list.length) return; if (ca.dataset.sure) { clearTimeout(caT); mutateMenu((m) => { m.shopping = []; }); toast("Lijst leeggemaakt"); return; } ca.dataset.sure = "1"; ca.textContent = "Zeker? Tik nog eens"; ca.classList.add("warn"); caT = setTimeout(() => { delete ca.dataset.sure; ca.textContent = "Lijst leegmaken"; ca.classList.remove("warn"); }, 3000); };
   const toAH = async (action, btn) => {
     const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
     try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
       if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); }
-      toast(action === "tocart" ? `${data.added} producten in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product overgeslagen)` : ""}` : `${data.added} items op je AH-lijstje`);
-    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account" : m === "no_products" ? "Kies eerst producten via \"AH €\"" : "AH reageert even niet"); }
+      const msg = action === "tocart" ? `${data.added} producten liggen in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product niet meegestuurd)` : ""}.` : `${data.added} items staan op je AH-lijstje.`;
+      toast("✓ " + msg); const dn = $("#ahDone"); if (dn) { dn.innerHTML = `<div class="card flat small" style="margin-top:10px">✓ ${esc(msg)} Open de AH-app om te controleren.<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="doneClear">Buikbende-lijst leegmaken</button></div></div>`; $("#doneClear").onclick = () => { mutateMenu((m) => { m.shopping = []; }); toast("Lijst leeggemaakt"); }; }
+    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account (Profiel → Koppelingen)" : m === "no_products" ? "Geen gekozen producten: tik eerst op \"AH €\" bij een item" : "AH gaf een fout. Probeer het zo nog eens."); }
     finally { btn.disabled = false; btn.textContent = label; }
   };
   $("#ahList").onclick = (e) => toAH("tolist", e.currentTarget);
