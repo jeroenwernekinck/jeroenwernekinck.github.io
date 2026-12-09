@@ -911,7 +911,7 @@ async function profileSheet() {
     $("#pwBtn", el).onclick = passwordReset;
     $("#tokBtn", el).onclick = shortcutSetup;
     $("#pcBtn", el).onclick = () => picnicFlow($("#pcBox", el));
-    const ahStat = (c, d) => { const e = $("#ahStat", el); if (!e) return; e.textContent = c ? (d && d.live ? `✓ Verbinding met AH getest${d.listCount != null ? ` · ${d.listCount} items op je AH-lijstje` : ""}. Gebruik bij Menu de knoppen Naar AH-lijstje en In AH-mandje.` : "Gekoppeld.") : d && d.expired ? "De AH-inlog is verlopen. Koppel opnieuw." : "Nog niet gekoppeld."; };
+    const ahStat = (c, d) => { const e = $("#ahStat", el); if (!e) return; const sm = $("#ahD summary", el); if (sm) sm.textContent = c ? "Opnieuw koppelen" : "Koppelen (eenmalig, op een computer)"; e.textContent = c ? (d && d.live ? `✓ Verbinding met AH getest${d.listCount != null ? ` · ${d.listCount} items op je AH-lijstje` : ""}. Gebruik bij Menu de knoppen Naar AH-lijstje en In AH-mandje.` : "Gekoppeld.") : d && d.expired ? "De AH-inlog is verlopen. Koppel opnieuw." : "Nog niet gekoppeld."; };
     const ahCheck = () => sb.functions.invoke("ah-account", { body: { action: "status" } }).then(({ data }) => ahStat(data && data.connected, data)).catch(() => ahStat(false));
     ahCheck();
     const ahGo = async () => { const v = $("#ahTok", el).value.trim(); if (!v) return; $("#ahTok", el).value = ""; toast("Koppelen…");
