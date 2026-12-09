@@ -491,11 +491,11 @@ function viewMenu() {
       <h3>Naar Albert Heijn</h3>
       <p class="small mute" style="margin-top:4px">Stuurt de <b>${list.filter((x) => !x.done).length} open items</b> in één keer naar je AH-app. Afrekenen doe je daar zelf.</p>
       <div class="stack" style="gap:8px;margin-top:10px">
-        <button class="btn dark block" id="ahList">Zet op AH-lijstje (${list.filter((x) => !x.done).length})</button>
+        <button class="btn dark block" id="ahList">Vervang AH-lijstje (${list.filter((x) => !x.done).length})</button>
         <button class="btn ghost block" id="ahCart">In AH-mandje (${list.filter((x) => !x.done && x.productId).length} met gekozen product)</button>
         <button class="btn ghost block" id="copyShop">Kopieer als tekst</button>
       </div>
-      <p class="tiny mute" style="margin-top:10px"><b>Lijstje</b>: alles komt bij "Mijn lijstje" in de AH-app. <b>Mandje</b>: alleen items waarvoor je via "AH €" een product koos; die liggen meteen klaar om te bestellen.</p>
+      <p class="tiny mute" style="margin-top:10px"><b>Lijstje</b>: je AH-lijstje wordt eerst leeggemaakt, daarna komt deze lijst erop. <b>Mandje</b>: alleen items waarvoor je via "AH €" een product koos; die liggen meteen klaar om te bestellen.</p>
       <div id="ahDone"></div>
     </div>` : ""}
   </main>`;
@@ -514,11 +514,11 @@ function viewMenu() {
   const toAH = async (action, btn) => {
     const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
-    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
+    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, replace: action === "tolist", items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
       if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); }
-      const msg = action === "tocart" ? `${data.added} producten liggen in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product niet meegestuurd)` : ""}.` : `${data.added} items staan op je AH-lijstje.`;
+      const msg = action === "tocart" ? `${data.added} producten liggen in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product niet meegestuurd)` : ""}.` : `Je AH-lijstje is vervangen: er staan nu ${data.added} items op.${data.notRemoved ? ` Let op: ${data.notRemoved} oude items kon AH niet weghalen.` : ""}`;
       toast("✓ " + msg); const dn = $("#ahDone"); if (dn) { dn.innerHTML = `<div class="card flat small" style="margin-top:10px">✓ ${esc(msg)} Open de AH-app om te controleren.<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="doneClear">Buikbende-lijst leegmaken</button></div></div>`; $("#doneClear").onclick = () => { mutateMenu((m) => { m.shopping = []; }); toast("Lijst leeggemaakt"); }; }
-    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account (Profiel → Koppelingen)" : m === "no_products" ? "Geen gekozen producten: tik eerst op \"AH €\" bij een item" : "AH gaf een fout. Probeer het zo nog eens."); }
+    } catch (e) { const m = String(e.message); toast(m === "not_connected" ? "Koppel eerst je AH-account (Profiel → Koppelingen)" : m === "no_products" ? "Geen gekozen producten: tik eerst op \"AH €\" bij een item" : m === "no_order" ? "Je hebt nog geen online bestelling bij AH. Kies eerst een bezorgmoment in de AH-app, of gebruik het lijstje." : "AH gaf een fout. Probeer het zo nog eens."); }
     finally { btn.disabled = false; btn.textContent = label; }
   };
   $("#ahList").onclick = (e) => toAH("tolist", e.currentTarget);
