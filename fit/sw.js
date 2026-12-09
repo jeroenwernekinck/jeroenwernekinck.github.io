@@ -1,6 +1,6 @@
 // Network first (with a short timeout) for app files; cache as fallback so the app opens offline or on a weak signal.
-const CACHE = "buikbende-v28";
-const SHELL = ["./", "index.html", "styles.css?v=28", "app.js?v=28", "config.js?v=28", "vendor/supabase.min.js?v=28", "fig3d.js", "vendor/three.module.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.svg"];
+const CACHE = "buikbende-v30";
+const SHELL = ["./", "index.html", "styles.css?v=30", "app.js?v=30", "config.js?v=30", "vendor/supabase.min.js?v=30", "fig3d.js", "vendor/three.module.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.svg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

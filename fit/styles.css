@@ -490,3 +490,37 @@ ol.steps li{margin-bottom:8px}
 .sw{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;flex:none;transition:background .2s}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s var(--ease)}
 .sw:checked{background:var(--ok)}.sw:checked::after{transform:translateX(20px)}
+.wherechip{align-self:flex-start;margin-top:4px;font-size:12px;font-weight:600;background:var(--surface-2);color:var(--mute);padding:2px 8px;border-radius:99px}.mopt .how{display:block;font-style:normal;font-size:12.5px;color:var(--mute);line-height:1.35;margin-top:4px}
+/* ===== Boodschappen swipe ===== */
+.scard{background:var(--surface-2);border-radius:20px;overflow:hidden}
+.scimg{width:100%;height:150px;object-fit:cover;display:block}.scimg.ph{display:grid;place-items:center;font-size:54px;background:linear-gradient(135deg,var(--ok-soft),var(--surface-2))}
+.schead{padding:12px 14px 4px}.schead small{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}.schead h2{font-size:19px;margin-top:2px}
+.slist{padding:4px 10px 10px}
+.srow{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:12px;padding:8px 8px 8px 12px;margin-top:6px}
+.srow .sname{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column}.srow .sname b{font-weight:600;font-size:14.5px}.srow .sname small{font-size:12px;color:var(--mute);margin-top:1px}
+.stog{flex:none;min-width:78px;padding:8px 10px;border-radius:99px;font-weight:700;font-size:13px;background:var(--ok);color:#fff}
+.srow.have{opacity:.6}.srow.have .stog{background:var(--surface-2);color:var(--mute)}.srow.have .sname b{text-decoration:line-through}
+.spick:not(:empty){background:var(--surface);border-radius:12px;padding:8px;margin-top:4px}
+.spick .prow{margin-top:6px}
+/* ===== Ronde 3 ===== */
+.tday i{font-size:15px;background:transparent;width:30px;height:30px}
+.tday.ok i{background:var(--ok)}
+.tday.miss i{background:var(--hot-soft)}
+.recapline{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;background:var(--surface-2);border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.recapline span{color:var(--mute);font-weight:600}
+.offbtn{flex:none;font-size:12px;font-weight:700;padding:8px 10px;border-radius:99px;background:var(--surface);color:var(--mute)}
+.offbtn.on{background:var(--hot-soft);color:var(--hot)}
+.scimg.ph{height:84px;font-size:40px}
+.kpi span{white-space:nowrap}
+.shop .check.on .tick{background:var(--ok);border-color:var(--ok)}
+@media (max-width:380px){
+  .top h1{font-size:24px}.top .date{font-size:12px}
+  .hero-grid{grid-template-columns:96px minmax(0,1fr);gap:12px}.ring{width:96px;height:96px}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kpis .kpi:last-child{grid-column:auto}.kpi b{font-size:18px}.kpi span{font-size:11px}
+  .samen>.row{flex-wrap:wrap!important;gap:10px}.samen .grid2{grid-template-columns:1fr}
+  .tw-hero.plain .row{flex-wrap:wrap}
+  .chip{font-size:12px}
+}
+.top h1{transition:font-size .2s var(--ease)}.top .date{transition:opacity .2s}
+.top.mini h1{font-size:20px}.top.mini .date{display:none}.top.mini .avatar{width:32px;height:32px;font-size:14px}
+.kpi span{overflow:hidden;text-overflow:ellipsis;display:block}
