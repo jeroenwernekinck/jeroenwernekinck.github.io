@@ -679,12 +679,22 @@ async function proposeWeek(key, force) {
     toast("Voorstel klaar");
   } finally { proposing[key] = false; menuChanged(); }
 }
+// Shopping names: cheapest plain version (no "biologische", "premium" etc.), fresh vegetables instead of frozen,
+// except where frozen is just as good or better.
+const FROZEN_OK = /rode kool|doperwt|erwtjes|erwten|spinazie|mais|edamame|tuinbonen|bosvruchten|rood fruit|mango|frambozen|blauwe bessen/i;
+function plainName(n) {
+  let t = String(n || "").trim();
+  t = t.replace(/\b(biologische|biologisch|bio|premium|ambachtelijke?|huisgemaakte|duurzame|scharrel|milde|extra vierge)\b\s*/gi, "");
+  if (/diepvries|bevroren/i.test(t) && !FROZEN_OK.test(t)) t = t.replace(/\b(diepvries|bevroren)\b\s*/gi, "");
+  t = t.replace(/\s{2,}/g, " ").trim();
+  return t ? t.charAt(0).toLowerCase() === t.charAt(0) ? t : t : String(n || "");
+}
 async function weekShopSheet(key, off) {
   const days = daysOf(key); const ids = WEEK.map((k) => days[k] && days[k].recipeId).filter(Boolean);
   openSheet(`<h2>Boodschappen ${off === 1 ? "volgende week" : "deze week"}</h2><p class="small mute">Ingrediënten ophalen uit ${ids.length} recepten…</p><div class="skeleton" style="height:160px;margin-top:12px"></div>`);
   const g = sheetGen; const agg = new Map();
   const results = await Promise.allSettled(ids.map((id) => getRecipe(id)));
-  results.forEach((r) => { if (r.status !== "fulfilled") return; (r.value.ingredients || []).forEach((i) => { if (!i.name || /kraanwater|^water$|zout en peper|^zout$|^peper$/i.test(i.name)) return; const k = i.name.toLowerCase() + "|" + (i.unit || ""); const x = agg.get(k) || { name: i.name, unit: i.unit || "", q: 0, n: 0 }; x.q += Number(i.quantity) || 0; x.n++; agg.set(k, x); }); });
+  results.forEach((r) => { if (r.status !== "fulfilled") return; (r.value.ingredients || []).forEach((i) => { if (!i.name || /kraanwater|^water$|zout en peper|^zout$|^peper$/i.test(i.name)) return; const nm = plainName(i.name); const k = nm.toLowerCase() + "|" + (i.unit || ""); const x = agg.get(k) || { name: nm, unit: i.unit || "", q: 0, n: 0 }; x.q += Number(i.quantity) || 0; x.n++; agg.set(k, x); }); });
   if (!sheetLive(g)) return;
   const failed = results.filter((r) => r.status !== "fulfilled").length;
   const ing = [...agg.values()].sort((a, b) => a.name.localeCompare(b.name, "nl")).map((x) => ({ t: `${x.name}${x.q ? ` (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : ""}`, q: x.name }));
@@ -717,6 +727,7 @@ function viewMenu() {
       <ul class="list shop" id="shopList" style="margin-top:6px">${list.map((x, i) => `<li class="${x.done ? "done" : ""}"><div class="check${x.done ? " on" : ""}" style="padding:0;border:0;flex:1" data-id="${esc(itemKey(x))}" role="checkbox" aria-checked="${!!x.done}" tabindex="0"><span class="tick">${ICON_CHECK}</span><span>${esc(x.t)}</span></div><button class="pbtn${x.price ? " set" : ""}" data-p="${esc(itemKey(x))}" aria-label="Goedkoopste bij AH zoeken">${x.price ? euro(x.price) : "AH €"}</button></li>`).join("") || '<li class="mute small">Lijst is leeg.</li>'}</ul>
       <button class="btn block" id="weekShop" style="margin-top:12px">Maak boodschappenlijst voor ${off === 0 ? "deze week" : off === 1 ? "volgende week" : "deze week in beeld"}</button>
       <p class="tiny mute" style="margin-top:6px">Alle ingrediënten van de 7 avondmaaltijden, samengevoegd, plus de vaste basis voor ontbijt, lunch en tussendoor.</p>
+      ${list.some((x) => !x.done && !x.productId) ? `<button class="btn ghost block" id="cheapAll" style="margin-top:8px">Kies overal de goedkoopste AH-variant</button>` : ""}
       <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="clearDone">Afgevinkt weg</button><button class="btn ghost" id="clearAll">Lijst leegmaken</button></div>
     </div>
     ${list.length ? `<div class="card" style="margin-top:12px">
@@ -743,6 +754,16 @@ function viewMenu() {
   $("#shopForm").onsubmit = (e) => { e.preventDefault(); const v = $("#shopIn").value.trim(); if (!v) return; const item = { id: newId(), t: v, done: false, at: Date.now() }; $("#shopIn").value = ""; kept.shopIn = ""; $("#shopIn").blur(); mutateMenu((m) => { m.shopping.push(item); }); };
   $("#clearDone").onclick = () => { if (!S.menu) return; const gone = new Set(shopList().filter((x) => x.done).map(itemKey)); mutateMenu((m) => { m.shopping = m.shopping.filter((x) => !gone.has(itemKey(x))); }); toast("Opgeruimd"); };
   $("#weekShop").onclick = () => weekShopSheet(key, off);
+  if (list.some((x) => !x.productId && plainName(x.t) !== x.t)) mutateMenu((m) => { m.shopping.forEach((x) => { if (!x.productId) { x.t = plainName(x.t); if (x.q) x.q = plainName(x.q); } }); });
+  const cb = $("#cheapAll"); if (cb) cb.onclick = async () => {
+    const todo = list.filter((x) => !x.done && !x.productId).slice(0, 40); if (!todo.length) { toast("Alles heeft al een product"); return; }
+    cb.disabled = true; let n = 0, i = 0; const found = {};
+    const worker = async () => { while (i < todo.length) { const it = todo[i++]; const q = plainName(it.q || it.t).replace(/\(.*?\)/g, "").replace(/\b\d+([.,]\d+)?\s*(kg|g|gram|l|liter|ml|el|tl|stuks?|x)\b/gi, "").trim();
+      try { const d = await ahCall({ action: "products", q, size: 12, sort: "price" }); const p = d.products[0]; if (p) { found[itemKey(it)] = { t: `${p.title} ${p.size || ""}`.trim(), productId: p.id, price: p.now, bonus: p.bonus }; n++; } } catch (e) {} cb.textContent = `Zoeken… ${i}/${todo.length}`; } };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    mutateMenu((m) => { m.shopping.forEach((x) => { const f = found[itemKey(x)]; if (f) Object.assign(x, { q: x.q || x.t }, f); }); });
+    toast(`${n} van ${todo.length} items gekoppeld aan de goedkoopste AH-variant. Tik op een prijs om te wisselen.`);
+  };
   const ca = $("#clearAll"); let caT; ca.onclick = () => { if (!list.length) return; if (ca.dataset.sure) { clearTimeout(caT); clearShopping(); return; } ca.dataset.sure = "1"; ca.textContent = "Zeker? Tik nog eens"; ca.classList.add("warn"); caT = setTimeout(() => { delete ca.dataset.sure; ca.textContent = "Lijst leegmaken"; ca.classList.remove("warn"); }, 3000); };
   const toAH = async (action, btn) => {
     const open = list.filter((x) => !x.done); if (!open.length) { toast("Geen open boodschappen"); return; }
@@ -783,7 +804,7 @@ async function recipeSheet(k, id, key = weekKey(0)) {
     <p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>`;
   $("#toList").onclick = () => {
     const have = new Set(shopList().map((s) => s.t.toLowerCase())); const add = [];
-    r.ingredients.forEach((i) => { if (!i.name || /kraanwater|^water$/i.test(i.name)) return; const t = `${i.name} (${fmtQ(i.quantity)} ${i.unit || ""})`.replace(/\s+\)/, ")"); if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: i.name, done: false, at: Date.now() }); } });
+    r.ingredients.forEach((i) => { if (!i.name || /kraanwater|^water$/i.test(i.name)) return; const nm = plainName(i.name); const t = `${nm} (${fmtQ(i.quantity)} ${i.unit || ""})`.replace(/\s+\)/, ")"); if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); add.push({ id: newId(), t, q: nm, done: false, at: Date.now() }); } });
     if (add.length) mutateMenu((m) => { const h = new Set(m.shopping.map((s) => s.t.toLowerCase())); add.forEach((a) => { if (!h.has(a.t.toLowerCase())) m.shopping.push(a); }); });
     toast(add.length ? `${add.length} ingrediënten toegevoegd` : "Staat al op de lijst");
   };
@@ -1119,7 +1140,7 @@ function context() {
 }
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Boodschappen doen ze 1x per week, als het weekmenu vastligt. Er is geen bedrijfskantine: lunch gaat mee van huis. Ontbijt, lunch, tussendoortjes en trek-alternatieven komen alleen uit wat in huis is: de basis (${STAPLES.concat(PANTRY).join(", ")}) plus de ingrediënten van het weekmenu. Max 5 minuten bereiding; stel niets voor waarvoor extra boodschappen nodig zijn. Herhaling is prima. Jeroen lust geen koffie (alleen cappuccino met suiker, die is geschrapt). Voor cafeïne: zwarte of groene thee of cola zero, vóór 14:00; een cappuccino met halfvolle melk en zoetje alleen af en toe.
-Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
+Richtlijnen: afvallen 0,5–1% lichaamsgewicht per week; nooit onder 1600 kcal (man) of 1300 kcal (vrouw); eiwit 1,6–2 g/kg. Sixpack vraagt vooral een laag vetpercentage; buikomvang zegt meer dan de weegschaal. Eén ouder moet 's avonds thuis blijven; hardlopen kan als rondjes van 1,5 km om het huis met de babyfoon. Wat niet in huis is wordt niet gegeten. Op boodschappenlijsten altijd de gewone, goedkoopste variant (nooit "biologisch" of premium), en verse groenten in plaats van diepvries, behalve waar diepvries even goed of lekkerder is (zoals rode kool met appel, doperwten, spinazie). Boodschappen zo budget mogelijk (Albert Heijn huismerk), kindvriendelijk, geen groente uit pot.
 De app heeft een Training-scherm: core 12 min, plank 2x per dag (30 sec, +10/week tot 90), opdrukschool (Jeroens ellebogen gaan te ver opzij; doel ±45°).
 Maaltijden: baseer het weekmenu altijd op echte Allerhande-recepten via search_recipes (zoek per dag) en geef bij set_week_menu het recipeId mee; verzin geen recepten. Check prijzen met find_products als budget ertoe doet.
 Werk samen: doe eerst een concreet voorstel, vraag of het zo goed is, en pas pas aan met een tool als de gebruiker instemt. Zeg daarna precies wat je veranderd hebt.
@@ -1141,7 +1162,7 @@ async function runTool(name, i) {
   if (name === "find_products") { try { const d = await ahCall({ action: "products", q: String(i.query || ""), size: 15, sort: "price" }); return { products: d.products.slice(0, 5).map((x) => ({ titel: x.title, inhoud: x.size, prijs: x.now, perKg: x.perUnit, bonus: x.bonusText })) }; } catch (e) { return { error: "AH niet bereikbaar" }; } }
   if (name === "set_week_menu") { const days = {}; for (const k of WEEK) { const x = i.days && i.days[k]; if (!x) continue; const rid = Number(x.recipeId); const r = toolRecipes[rid]; days[k] = { meal: String((r && r.title) || x.meal || "").slice(0, 160), tip: String(x.tip || "").slice(0, 200) }; if (r) Object.assign(days[k], { recipeId: r.id, image: r.image, url: r.url, kcal: r.nutrition && r.nutrition.kcal, protein: r.nutrition && r.nutrition.protein }); else if (Number.isInteger(rid) && rid > 0) days[k].recipeId = rid; }
     const key = i.week === "volgende" ? weekKey(1) : weekKey(0);
-    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ id: newId(), t: String(t).slice(0, 80), done: false, at: Date.now() })) : null;
+    const shopping = Array.isArray(i.shopping) ? i.shopping.slice(0, 60).map((t) => ({ id: newId(), t: plainName(String(t)).slice(0, 80), done: false, at: Date.now() })) : null;
     setWeekDays(key, (w, m) => { w.days = days; w.auto = false; if (shopping) m.shopping = shopping; m.updated = today(); }); return { ok: true, label: i.week === "volgende" ? "Menu volgende week aangepast" : "Weekmenu aangepast" }; }
   return { error: "onbekende tool" };
 }
