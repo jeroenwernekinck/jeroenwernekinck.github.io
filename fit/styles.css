@@ -562,3 +562,13 @@ ol.steps li{margin-bottom:8px}
 .phprev{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:16px;margin-top:10px}.phprev.sm{max-height:150px}
 .phn{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
 .phitems{margin-top:10px;border-top:1px solid var(--line)}.phitems div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.phitems em{color:var(--mute);font-style:normal;font-size:12px}.phitems .num{white-space:nowrap;color:var(--mute);font-size:13px}
+/* v36: Broodje Dunner */
+.fat{font-style:normal;font-weight:800;padding:1px 7px;border-radius:99px;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.fat.mager{background:#d9f7c8;color:#24561a}.fat.vet{background:#ffe2c6;color:#7a3d06}
+.badge.mager{background:#d9f7c8;color:#24561a}.badge.vet{background:#ffe2c6;color:#7a3d06}
+.bdline{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--mute);padding:8px 14px;border-top:1px dashed var(--line)}
+.bdline b{flex:none;width:18px;height:18px;border-radius:50%;background:var(--surface-2);display:inline-grid;place-items:center;font-size:11px}
+.bdline.warn{color:#9a4b00;background:#fff6ec}
+.bdline.today{border:0;border-radius:12px;background:var(--surface-2);margin:0 0 8px}.bdline.today.warn{background:#fff1e2}
+.bdhow{margin-top:8px}.bdhow .badge{margin-right:6px}
+.bding{margin:8px 0 0 18px;font-size:14px;line-height:1.5}.bdhow .rsteps{margin-top:8px}

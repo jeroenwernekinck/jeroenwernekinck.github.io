@@ -210,6 +210,8 @@ async function boot() {
   DB.watch("doc", "chat/" + s, (d) => { if (!coachBusy) { S.chat = (d && d.turns) || []; if (S.ready && S.tab === "coach") soon(); } });
   DB.watch("doc", "shared/menu", (d) => { S.menu = d; if (S.ready) soon(); });
   DB.watch("doc", "shared/picnic", (d) => { S.picnic = d; });
+  DB.watch("doc", "shared/bd", (d) => { if (d) { S.bd = d; bdIndex(); if (S.ready) soon(); } });
+  DB.watch("doc", "shared/bdkey", (d) => { if (d && d.k && !S.bd) loadBd(d); });
   DB.watch("doc", "shared/shopmeta", (d) => { S.shopClear = (d && d.clearedAt) || 0; if (S.ready) soon(); });
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !S.ready) boot(); if (ev === "SIGNED_OUT") { S.ready = false; watchers.clear(); if (channel) { sb.removeChannel(channel); channel = null; } Object.assign(S, { user: null, hh: null, slot: null, profiles: {}, latest: {}, w: [], t: [], c: {}, h: {}, chat: [], menu: null, picnic: null }); closeSheet(); authView(); } if (ev === "PASSWORD_RECOVERY") passwordReset(); });
@@ -367,7 +369,87 @@ const ROT_GO = { snack1: ["s1", "s8", "s7", "s1", "s3", "s1", "s1"], snack2: ["s
 const HOME_DEFAULT = { jeroen: ["di"], partner: ["wo"] };
 const homeDays = (x) => { const p = S.profiles[x]; return (p && Array.isArray(p.homeDays) ? p.homeDays : HOME_DEFAULT[x] || []).concat(["za", "zo"]); };
 const atOffice = (x, k) => !homeDays(x).includes(k);
-const mealById = (id) => { for (const k of ["ontbijt", "snack1", "lunch", "snack2"]) { const m = MEALS[k].find((x) => x.id === id); if (m) return m; } return null; };
+/* ================= Broodje Dunner (Florien's e-books) =================
+   Recipes live privately in Supabase (shared/bd), never in this public file. Rule from e-book 6:
+   per day at most two "vettere" meals (ontbijt/lunch/avond), at least one "mager"; max two eggs a day. */
+let BDI = {}; const bdCache = {};
+// The e-book recipes are copyrighted, so the public site only carries an encrypted file; the key sits in the household's private data.
+async function loadBd(kd) {
+  try { const buf = new Uint8Array(await (await fetch(`bd.enc?v=${kd.v || 1}`, { cache: "force-cache" })).arrayBuffer());
+    const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(kd.k), (c) => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
+    S.bd = JSON.parse(new TextDecoder().decode(plain)); bdIndex(); if (S.ready) soon();
+  } catch (e) { console.warn("Broodje Dunner laden mislukt", e); }
+}
+function bdIndex() { BDI = {}; Object.keys(bdCache).forEach((k) => delete bdCache[k]); if (!S.bd) return; (S.bd.recipes || []).concat(S.bd.snacks || []).forEach((r) => (BDI[r.id] = r)); }
+const bdOn = (x) => !!(S.bd && S.bd.recipes && S.bd.recipes.length) && (S.profiles[x] && typeof S.profiles[x].bd === "boolean" ? S.profiles[x].bd : x === "partner");
+const anyBd = () => SLOTS.some(bdOn);
+const BD_E = { ontbijt: "🥣", lunch: "🥪", diner: "🍽", snack: "🍏" };
+const BD_U = { g: "gram", ml: "ml", st: "", tl: "tl", el: "el", plak: "plakjes", teen: "teentje", hand: "handje", snuf: "snufje", ns: "", druppel: "druppels", blad: "blaadjes", spriet: "sprietjes", takje: "takje", zakje: "zakje", vel: "vellen", blik: "blikje" };
+const fatLabel = (f) => (f === "vet" ? "vetter" : f === "mager" ? "mager" : "");
+function bdIngText(i, f = 1) { const [n, q, u] = i; if (q == null) return `${n}${u === "ns" ? " (naar smaak)" : u === "snuf" ? " (snufje)" : ""}`; const v = q * f; return `${fmtQ(v)}${BD_U[u] ? " " + BD_U[u] : "×"} ${n.charAt(0).toLowerCase() + n.slice(1)}`; }
+function bdMeal(r) {
+  if (bdCache[r.id]) return bdCache[r.id];
+  const snack = r.slot === "snack";
+  const m = { id: r.id, e: BD_E[r.slot] || "🍽", t: r.t, p: r.p, k: r.k, prep: snack ? "0 min" : `${r.min} min`, go: snack ? true : !!r.go, how: snack ? r.how || "" : "", ing: {}, bd: r, fat: r.fat, book: r.b };
+  return (bdCache[r.id] = m);
+}
+const mealById = (id) => { if (BDI[id]) return bdMeal(BDI[id]); for (const k of ["ontbijt", "snack1", "lunch", "snack2"]) { const m = MEALS[k].find((x) => x.id === id); if (m) return m; } return null; };
+// What someone can choose for a slot: Broodje Dunner first for people who follow it
+function bdList(slot) { if (!S.bd) return []; if (slot === "snack1" || slot === "snack2") return (S.bd.snacks || []).concat((S.bd.recipes || []).filter((r) => r.slot === "snack")).map(bdMeal); return (S.bd.recipes || []).filter((r) => r.slot === slot).map(bdMeal); }
+function mealOptions(slot, person) {
+  const own = MEALS[slot] || []; if (!["ontbijt", "snack1", "lunch", "snack2"].includes(slot)) return own;
+  const bd = bdList(slot); const mix = (a) => { const m = a.filter((x) => x.fat === "mager"), v = a.filter((x) => x.fat !== "mager"); const o = []; while (m.length || v.length) { if (m.length) o.push(m.shift()); if (m.length) o.push(m.shift()); if (v.length) o.push(v.shift()); } return o; };
+  if (person && bdOn(person)) return mix(bd);
+  if (!person && anyBd()) return mix(bd).concat(own);
+  return own.concat(bd);
+}
+// Default plan for someone on Broodje Dunner: lean breakfast, lunch alternates (portable on office days), lean snacks
+function bdDefault(key, k, slot, person) {
+  const i = WEEK.indexOf(k); const s = seeded(key + person); const office = atOffice(person, k);
+  const pick = (arr) => (arr.length ? arr[(s + i * 3) % arr.length] : null);
+  if (slot === "ontbijt") return pick(bdList("ontbijt").filter((x) => x.fat === "mager" && (!office || x.go || x.bd.min <= 5)));
+  if (slot === "lunch") { const all = bdList("lunch").filter((x) => !office || x.go); const want = i % 2 ? "vet" : "mager"; return pick(all.filter((x) => x.fat === want)) || pick(all); }
+  const sn = (S.bd.snacks || []).filter((x) => x.fat === "mager").map(bdMeal); return sn.length ? sn[(s + i * 2 + (slot === "snack2" ? 5 : 0)) % sn.length] : null;
+}
+// Fat balance and eggs for one person on one day
+function bdDay(key, k, person) {
+  const out = []; let eggs = 0;
+  const eggsOf = (r, f) => (r.ing || []).filter((x) => /^(ei|eieren)$/i.test(x[0])).reduce((a, x) => a + (x[1] || 0) * f, 0);
+  ["ontbijt", "lunch"].forEach((sl) => { const pm = planMeal(key, k, sl, person); if (pm.off || !pm.who.includes(person) || !pm.item) return; const it = pm.item; out.push([sl, it.fat || null, it.t]); if (it.bd) eggs += eggsOf(it.bd, 1 / (it.bd.n || 1)); });
+  const dn = planMeal(key, k, "diner"); const d = !dn.off && dn.recipe; const br = d && BDI[d.recipeId];
+  if (d) { out.push(["diner", br ? br.fat : null, d.meal]); if (br) eggs += eggsOf(br, 1 / (br.n || 2)); }
+  const vet = out.filter((x) => x[1] === "vet").length, mager = out.filter((x) => x[1] === "mager").length, unknown = out.filter((x) => !x[1]).length;
+  return { parts: out, vet, mager, unknown, eggs: Math.round(eggs * 10) / 10, ok: vet <= 2, cheat: k === "zo" };
+}
+function bdDayLine(key, k, person) {
+  const b = bdDay(key, k, person); if (!b.parts.length) return "";
+  if (b.cheat) return `🎉 Zondag: cheatmeal-avond mag (Broodje Dunner)`;
+  const bits = b.parts.map(([sl, f]) => `${PLAN_NAME[sl].toLowerCase()} ${f ? fatLabel(f) : "?"}`).join(" · ");
+  return `${b.ok ? "✓" : "⚠️"} ${bits}${b.ok ? "" : " — max 2 vetter"}${b.eggs > 2 ? ` · ⚠️ ${fmt1(b.eggs)} eieren (max 2)` : ""}`;
+}
+// Swap lunches so nobody on Broodje Dunner gets three "vettere" meals in a day
+function bdFixWeek(key) {
+  let n = 0;
+  SLOTS.filter(bdOn).forEach((person) => WEEK.forEach((k, i) => {
+    const b = bdDay(key, k, person); if (b.ok || b.cheat) return;
+    const office = atOffice(person, k); const alt = bdList("lunch").filter((x) => x.fat === "mager" && (!office || x.go)); if (!alt.length) return;
+    const it = alt[(seeded(key + person) + i) % alt.length];
+    setWeekDays(key, (w) => { const d = (w.days[k] = w.days[k] || {}); d.meals = d.meals || {}; d.meals["lunch@" + person] = { id: it.id }; }); n++;
+  }));
+  return n;
+}
+function bdRecipe(r) {
+  return { id: r.id, title: r.t, description: `Broodje Dunner e-book ${r.b} · ${fatLabel(r.fat)}`, cookTime: r.min, servings: r.n, servingsType: "personen", image: null, url: null,
+    ingredients: (r.ing || []).map(([n, q, u]) => ({ quantity: q, unit: q == null ? null : BD_U[u] || null, name: n })), steps: r.steps || [], tips: r.tip ? [r.tip] : [], bd: r };
+}
+const bdIdea = (r) => ({ id: r.id, title: r.t, image: null, url: null, nutrition: { kcal: r.k, protein: r.p }, bd: true, fat: r.fat });
+function bdHowHTML(r, f) {
+  f = f == null ? 1 / (r.n || 1) : f;
+  return `<div class="bdhow"><span class="badge ${r.fat}">${fatLabel(r.fat)}</span>${r.min ? `<span class="badge">${r.min} min</span>` : ""}<span class="tiny mute"> Broodje Dunner ${r.b ? "e-book " + r.b : ""}</span>
+    ${r.ing && r.ing.length ? `<ul class="bding">${r.ing.map((i) => `<li>${esc(bdIngText(i, f))}</li>`).join("")}</ul>` : ""}
+    ${r.steps && r.steps.length ? `<ol class="steps rsteps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : r.how ? `<p class="small">${esc(r.how)}</p>` : ""}${r.tip ? `<p class="tiny mute" style="margin-top:6px">💡 ${esc(r.tip)}</p>` : ""}</div>`;
+}
 const seeded = (str) => { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const mondayOf = (d) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
 const dayKeyOf = (d) => WEEK[(new Date(d + "T12:00:00").getDay() + 6) % 7];
@@ -375,7 +457,9 @@ const dateOf = (key, k) => { const x = new Date(key + "T12:00:00"); x.setDate(x.
 // The plan for one meal (stored choice, or the default rhythm)
 function planMeal(key, k, slot, person) {
   const day = daysOf(key)[k] || {};
-  if (person && slot !== "diner") { const base = planMeal(key, k, slot); const ov = day.meals && day.meals[slot + "@" + person]; if (ov && ov.id && mealById(ov.id)) return Object.assign({}, base, { id: ov.id, item: mealById(ov.id), custom: true }); return base; }
+  if (person && slot !== "diner") { const base = planMeal(key, k, slot); const ov = day.meals && day.meals[slot + "@" + person]; if (ov && ov.id && mealById(ov.id)) return Object.assign({}, base, { id: ov.id, item: mealById(ov.id), custom: true });
+    const st0 = (day.meals && day.meals[slot]) || {}; if (bdOn(person) && !st0.id) { const it = bdDefault(key, k, slot, person); if (it) return Object.assign({}, base, { id: it.id, item: it, custom: false, bdAuto: true }); }
+    return base; }
   if (slot === "diner") return { off: !!day.dinnerOff, recipe: day.meal ? day : null, who: SLOTS };
   const st = (day.meals && day.meals[slot]) || {}; const who = st.who || SLOTS;
   const office = who.some((x) => atOffice(x, k)); const rot = office && ROT_GO[slot] ? ROT_GO[slot] : ROT[slot];
@@ -397,13 +481,15 @@ function myPlan(slot, d = today()) {
 }
 // Shopping from the plan: whole packs, leftovers add a portion to the previous dinner.
 function planShopping(key) {
-  const need = {}; const extra = {}; const add = (p, q) => (need[p] = (need[p] || 0) + q);
+  const need = {}; const extra = {}; const add = (p, q) => (need[p] = (need[p] || 0) + q); const bdNeed = new Map();
+  const bdAdd = (r, person) => { const f = 1 / (r.n || 1); (r.ing || []).forEach(([n, q, u]) => { if (/^(peper|zout|peper (en|&) zout|water)$/i.test(n)) return; const kk = n.toLowerCase() + "|" + u; const x = bdNeed.get(kk) || { name: n, q: 0, unit: q == null ? "" : BD_U[u] || "", src: new Set(), loose: q == null }; if (q != null) x.q += q * f; x.src.add(`${nameOf(person).slice(0, 1)}: ${shortTitle(r.t)}`); bdNeed.set(kk, x); }); };
   WEEK.forEach((k, i) => { ["ontbijt", "snack1", "lunch", "snack2"].forEach((slot) => { const pm = planMeal(key, k, slot); if (pm.off) return;
-    pm.who.forEach((person) => { const it = planMeal(key, k, slot, person).item; if (!it) return; Object.entries(it.ing).forEach(([p, q]) => add(p, q));
+    pm.who.forEach((person) => { const it = planMeal(key, k, slot, person).item; if (!it) return; if (it.bd) { bdAdd(it.bd, person); return; } Object.entries(it.ing).forEach(([p, q]) => add(p, q));
       if (it.leftover && i > 0) extra[WEEK[i - 1]] = (extra[WEEK[i - 1]] || 0) + 1; }); }); });
   const basics = Object.entries(need).map(([p, q]) => { const pr = PROD[p]; const packs = Math.max(1, Math.ceil(q / pr.pack - 0.05));
     return { p, need: q, bakker: !!pr.bakker, t: pr.pack > 1 ? `${pr.n} ${pr.ps}${packs > 1 ? ` × ${packs}` : ""}` : `${pr.n} × ${Math.ceil(q)}`, q: pr.n, stock: !!pr.stock }; });
-  return { basics, extra };
+  const bd = [...bdNeed.values()].map((x) => ({ name: x.name, q: x.loose ? null : Math.round(x.q * 10) / 10, unit: x.unit, src: [...x.src].slice(0, 3).join(", ") + (x.src.size > 3 ? ` +${x.src.size - 3}` : "") }));
+  return { basics, extra, bd };
 }
 function mealCounts(key) { let home = 0, off = 0; WEEK.forEach((k) => PLAN_SLOTS.forEach((s) => { const pm = planMeal(key, k, s); if (s === "diner" && !pm.recipe && !pm.off) return; pm.off ? off++ : home++; })); return { home, off }; }
 function foodOf(d) { return ((S.c[d] || {}).food || []); }
@@ -449,11 +535,12 @@ function itemText(x) {
   const d = today();
   if (x.slot) { const got = foodOf(d).filter((f) => f.slot === x.slot); if (got.length) return { title: SLOTNAME[x.slot], sub: got.map((f) => f.t).join(" + ") + ` · ${fmt0(got.reduce((a, f) => a + (f.p || 0), 0))} g eiwit` };
     const pm = myPlan(x.slot, d);
+    if (x.slot === "diner" && bdOn(S.slot) && dayKeyOf(d) === "zo" && !pm.off) return { title: "Avondeten · cheatmeal 🎉", sub: `${pm.recipe ? pm.recipe.meal + ". " : ""}Zondag mag het (Broodje Dunner), met 2 à 3 glazen wijn.` };
     if (x.slot === "diner") return { title: "Avondeten", sub: pm.off ? "Niet thuis gepland" : pm.recipe ? `${pm.recipe.meal}${pm.recipe.protein ? ` · ±${fmt0(pm.recipe.protein)} g eiwit` : ""}` : "Nog niets gekozen. Tik om te kiezen." };
     if (x.slot === "koffie") return { title: "Energiedip?", sub: `${pm.item.t}. ${x.note}` };
     if (x.slot === "avond") return { title: "Avond", sub: pm.item.t };
     if (pm.off || pm.mine === false) return { title: SLOTNAME[x.slot], sub: "Niet thuis gepland · tik om te loggen wat je at" };
-    return { title: SLOTNAME[x.slot], sub: `${pm.item.t} · ${pm.item.p} g eiwit${pm.item.prep === "0 min" ? "" : " · " + pm.item.prep}` }; }
+    return { title: SLOTNAME[x.slot], sub: `${pm.item.t}${pm.item.fat ? " (" + fatLabel(pm.item.fat) + ")" : ""} · ${pm.item.p} g eiwit${pm.item.prep === "0 min" ? "" : " · " + pm.item.prep}` }; }
   return { title: x.title, sub: x.sub };
 }
 function nextIdx(items) { const n = nowMin(); let i = items.findIndex((x) => !itemDone(x) && hm(x.t) + 90 >= n); return i; }
@@ -485,7 +572,8 @@ let showDone = false;
 function tlHTML(items) {
   const ni = nextIdx(items); const n = nowMin();
   const hidden = items.map((x, i) => !showDone && itemDone(x) && (i < ni || ni < 0 || hm(x.t) < n)).map(Boolean); const nh = hidden.filter(Boolean).length;
-  return (nh ? `<button class="tlmore" id="tlMore">✓ ${nh} ${nh === 1 ? "ding" : "dingen"} gedaan of overgeslagen · ${showDone ? "verbergen" : "toon"}</button>` : "") + items.map((x, i) => { if (hidden[i]) return ""; const tx = itemText(x), done = itemDone(x);
+  const bdt = bdOn(S.slot) ? bdDayLine(mondayOf(today()), dayKeyOf(today()), S.slot) : "";
+  return (bdt ? `<div class="bdline today${bdt.startsWith("⚠") ? " warn" : ""}"><b>📗</b><span>${esc(bdt)}</span></div>` : "") + (nh ? `<button class="tlmore" id="tlMore">✓ ${nh} ${nh === 1 ? "ding" : "dingen"} gedaan of overgeslagen · ${showDone ? "verbergen" : "toon"}</button>` : "") + items.map((x, i) => { if (hidden[i]) return ""; const tx = itemText(x), done = itemDone(x);
     return `<button class="tlrow${done === "skip" ? " skip" : done ? " done" : ""}${i === ni ? " now" : ""}" data-tl="${i}"><span class="tl-t num">${x.t}</span><span class="tl-dot">${done === true ? ICON_CHECK : done === "skip" ? "–" : ""}</span><span class="tl-b"><b>${esc(tx.title)}</b><small>${esc(tx.sub)}</small></span>${x.start && !done ? `<span class="tl-go" data-start="${x.start}">Start</span>` : ""}</button>`; }).join("");
 }
 function paintToday() {
@@ -506,12 +594,12 @@ function onTimeline(i) {
 function mealSheet(x) {
   const d = today(); const pm = myPlan(x.slot, d); const isPlan = PLAN_SLOTS.includes(x.slot);
   const planned = x.slot === "diner" ? (pm.recipe && !pm.off ? { t: pm.recipe.meal, p: Math.round(pm.recipe.protein || 30), k: Math.round(pm.recipe.kcal || 600) } : null) : isPlan && pm.item && !pm.off && pm.mine !== false ? pm.item : null;
-  const others = (MEALS[x.slot] || []).filter((o) => !planned || o.t !== planned.t);
+  const others = mealOptions(x.slot, S.slot).filter((o) => !planned || o.t !== planned.t).slice(0, 14);
   const got = x.slot === "extra" ? [] : foodOf(d).filter((f) => f.slot === x.slot);
   openSheet(`<h2>${esc(SLOTNAME[x.slot])}</h2>
     ${got.length ? `<div class="card flat small" style="margin-top:10px">✓ Gelogd: ${got.map((f) => esc(f.t)).join(" + ")} <button class="link small" id="mUndo">Weghalen</button></div>` : ""}
-    ${planned ? `<div class="planned"><small>Gepland</small><b>${esc(planned.t)}</b><span class="tiny mute">${planned.p} g eiwit · ${planned.k} kcal</span>${planned.how ? `<p class="small" style="margin-top:6px">${esc(planned.how)}</p>` : ""}<button class="btn block" id="mAte" style="margin-top:10px">${got.length ? "Vervang door gepland" : "Gegeten zoals gepland"}</button>${x.slot === "diner" && pm.recipe && pm.recipe.recipeId ? `<button class="btn ghost block" id="mRecipe" style="margin-top:8px">Bekijk recept</button>` : ""}</div>` : isPlan ? `<p class="small mute" style="margin-top:8px">${pm.off || pm.mine === false ? "Niet thuis gepland. Wat at je?" : "Niets gepland."}</p>` : ""}
-    ${others.length ? `<div class="section-title" style="margin-top:14px"><h3>${planned ? "Toch iets anders" : x.slot === "avond" || x.slot === "koffie" ? "Wat neem je?" : "Wat at je?"}</h3></div><div class="stack" style="gap:8px" id="mOpts">${others.map((o, n) => `<button class="mopt" data-o="${n}"><span><b>${esc(o.t)}</b></span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>` : ""}
+    ${planned ? `<div class="planned"><small>Gepland</small><b>${esc(planned.t)}</b><span class="tiny mute">${planned.p} g eiwit · ${planned.k} kcal</span>${planned.bd ? bdHowHTML(planned.bd) : planned.how ? `<p class="small" style="margin-top:6px">${esc(planned.how)}</p>` : ""}<button class="btn block" id="mAte" style="margin-top:10px">${got.length ? "Vervang door gepland" : "Gegeten zoals gepland"}</button>${x.slot === "diner" && pm.recipe && pm.recipe.recipeId ? `<button class="btn ghost block" id="mRecipe" style="margin-top:8px">Bekijk recept</button>` : ""}</div>` : isPlan ? `<p class="small mute" style="margin-top:8px">${pm.off || pm.mine === false ? "Niet thuis gepland. Wat at je?" : "Niets gepland."}</p>` : ""}
+    ${others.length ? `<div class="section-title" style="margin-top:14px"><h3>${planned ? "Toch iets anders" : x.slot === "avond" || x.slot === "koffie" ? "Wat neem je?" : "Wat at je?"}</h3></div><div class="stack" style="gap:8px" id="mOpts">${others.map((o, n) => `<button class="mopt" data-o="${n}"><span><b>${esc(o.t)}</b>${o.fat ? `<small>${fatLabel(o.fat)}</small>` : ""}</span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>` : ""}
     <button class="btn ghost block" id="mPhoto" style="margin-top:14px">📷 Iets anders gegeten? Maak een foto</button>
     <details style="margin-top:10px"${!planned && !others.length ? " open" : ""}><summary class="link">Zelf invullen</summary>
     <form id="mF" class="stack" style="gap:6px;margin-top:8px"><input id="mT" placeholder="Wat at je?" required><div class="grid2"><input id="mP" type="number" inputmode="numeric" placeholder="Eiwit (g)"><input id="mK" type="number" inputmode="numeric" placeholder="kcal"></div><button class="btn block">Loggen</button></form></details>
@@ -798,7 +886,7 @@ function drawHeat() {
 /* ---------------- Menu ---------------- */
 const recipeCache = {}, searchCache = {};
 async function ahCall(body) { const { data, error } = await sb.functions.invoke("ah", { body }); if (error) throw error; if (data && data.error) throw new Error(data.error); return data; }
-function getRecipe(id) { if (!recipeCache[id]) recipeCache[id] = ahCall({ action: "recipe", id }).catch((e) => { delete recipeCache[id]; throw e; }); return recipeCache[id]; }
+function getRecipe(id) { if (BDI[id]) return Promise.resolve(bdRecipe(BDI[id])); if (!recipeCache[id]) recipeCache[id] = ahCall({ action: "recipe", id }).catch((e) => { delete recipeCache[id]; throw e; }); return recipeCache[id]; }
 const fmtQ = (q) => (q == null ? "" : Number(q).toLocaleString("nl-NL", { maximumFractionDigits: 2 }));
 const euro = (n) => (n == null ? "" : "€" + Number(n).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const CHEV = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
@@ -906,6 +994,8 @@ async function shopReview(key, off, onDone) {
     cards.push({ kind: "recipe", title: rc.title, sub: `${DAYNAME[k]} · ${PERS() + (plan.extra[k] || 0)} porties`, image: rc.image || days[k].image,
       items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null, src: `${k} ${shortTitle(rc.title)}` })) }); });
   cards.push({ kind: "basis", title: "Ontbijt, lunch en tussendoor", sub: "Uit jullie weekplan, in hele verpakkingen", emoji: "🥣", items: plan.basics.filter((b) => !b.stock && !b.bakker).map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, pk: b.p, need: b.need, src: "ontbijt/lunch" })) });
+  if (plan.bd && plan.bd.length) cards.push({ kind: "bd", title: "Broodje Dunner", sub: `Ontbijt, lunch en tussendoor van ${SLOTS.filter(bdOn).map(nameOf).join(" en ")}`, emoji: "📗",
+    items: plan.bd.map((b) => ({ name: /volkoren boterham/i.test(b.name) && b.q ? `${b.name} (${fmtQ(b.q)} sneetjes extra)` : b.name, q: b.q, unit: b.unit, bakker: /volkoren boterham|volkoren bol|^brood/i.test(b.name) || undefined, state: /kaneel|kruiden|stevia|bakpoeder|aroma|poeder|nootmuskaat|mosterd|sojasaus|honing|bouillon/i.test(b.name) ? "have" : "buy", prod: null, src: b.src, raw: b.name })) });
   const bk = plan.basics.filter((b) => b.bakker); if (bk.length) cards.push({ kind: "bakker", title: "Bij de bakker", sub: "Niet via AH · komt apart op je lijst", emoji: "🥖", items: bk.map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, bakker: true })) });
   cards.push({ kind: "stock", title: "Voorraadkast", sub: "Alleen aanzetten wat op is", emoji: "🗄", items: plan.basics.filter((b) => b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "have", prod: null, raw: b.q, pk: b.p, need: b.need })).concat(PANTRY.map((t) => ({ name: t, q: null, unit: "", state: "have", prod: null }))) });
   let i = 0;
@@ -1002,7 +1092,8 @@ function dayCard(key, k) {
     const per = pm.who.map((x) => [x, planMeal(key, k, sl, x).item]); const diff = !pm.off && per.length > 1 && new Set(per.map((x) => x[1] && x[1].id)).size > 1;
     if (diff) return `<button class="slot" data-slot="${sl}"><span class="si">${(per[0][1] && per[0][1].e) || PLAN_ICON[sl]}</span><span class="st"><small>${PLAN_NAME[sl]}</small>${per.map(([x, it]) => `<b class="pp"><span>${esc(nameOf(x).slice(0, 1))}</span>${esc(it ? it.t : "–")}</b>`).join("")}</span>${CHEV}</button>`;
     return `<button class="slot${pm.off ? " off" : ""}" data-slot="${sl}"><span class="si">${pm.off ? "🚪" : pm.item && pm.item.e || PLAN_ICON[sl]}</span><span class="st"><small>${PLAN_NAME[sl]}</small><b>${pm.off ? "Niet thuis" : esc(pm.item ? pm.item.t : "–")}</b>${!pm.off && pm.item ? `<em>${pm.item.p} g eiwit · ${pm.item.k} kcal${pm.item.prep === "0 min" ? "" : " · " + pm.item.prep}</em>` : ""}${pm.off ? "" : who(pm.who)}${!pm.off && sl !== "ontbijt" && pm.office ? `<span class="wherechip">${pm.where.every((w) => w[1] === "kantoor") ? "💼 mee naar kantoor" : esc(pm.where.map((w) => `${nameOf(w[0])} ${w[1]}`).join(" · "))}</span>` : ""}</span>${CHEV}</button>`; }).join("");
-  return `<div class="card daycard"><div class="dch"><b>${esc(dlabel.charAt(0).toUpperCase() + dlabel.slice(1))}</b></div>${rows}</div>`;
+  const bdl = SLOTS.filter(bdOn).map((x) => { const t = bdDayLine(key, k, x); return t ? `<div class="bdline${t.startsWith("⚠") ? " warn" : ""}"><b>${esc(nameOf(x).slice(0, 1))}</b><span>${esc(t)}</span></div>` : ""; }).join("");
+  return `<div class="card daycard"><div class="dch"><b>${esc(dlabel.charAt(0).toUpperCase() + dlabel.slice(1))}</b></div>${rows}${bdl}</div>`;
 }
 function slotSheet(key, k, slot) {
   const pm = planMeal(key, k, slot); const dd = dateOf(key, k); const dname = new Date(dd + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "short" });
@@ -1019,19 +1110,26 @@ function slotSheet(key, k, slot) {
       $("#ssOther", el).onclick = () => recipeSearchSheet(k, "", key, r && r.recipeId);
     }); return;
   }
-  const opts = MEALS[slot];
+  const differs = SLOTS.map((x) => planMeal(key, k, slot, x).id); let forP = new Set(differs).size > 1 || bdOn(S.slot) ? S.slot : "samen";
+  const optsHTML = () => { const pmx = planMeal(key, k, slot, forP === "samen" ? undefined : forP); let opts = mealOptions(slot, forP === "samen" ? null : forP); const offi = forP === "samen" ? pm.office : atOffice(forP, k);
+    if (offi && slot !== "ontbijt") opts = opts.filter((o) => o.go).concat(opts.filter((o) => !o.go));
+    return opts.map((o) => `<button class="mopt${o.id === pmx.id ? " sel" : ""}" data-id="${o.id}"><span><b>${esc(o.t)}</b><small>${o.fat ? fatLabel(o.fat) + " · " : ""}${o.go ? "💼 mee te nemen · " : pm.office && slot !== "ontbijt" ? "🏠 alleen thuis · " : ""}${o.prep === "0 min" ? "geen bereiding" : o.prep + " bereiden"}</small>${o.how ? `<i class="how">${esc(o.how)}</i>` : o.bd && o.bd.ing ? `<i class="how">${esc(o.bd.ing.filter((i) => i[1] != null).map((i) => i[0]).slice(0, 6).join(" · "))}</i>` : ""}</span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join(""); };
   openSheet(`<h2>${PLAN_NAME[slot]}</h2><p class="small mute">${esc(dname.charAt(0).toUpperCase() + dname.slice(1))}</p>${seg}
     <div id="ssBody" style="${pm.off ? "display:none" : ""}">
       ${pm.office && slot !== "ontbijt" ? `<div class="card flat small" style="margin-top:12px">💼 ${esc(pm.where.filter((w) => w[1] === "kantoor").map((w) => nameOf(w[0])).join(" en "))} ${pm.where.filter((w) => w[1] === "kantoor").length > 1 ? "zijn" : "is"} op kantoor: kies iets wat je meeneemt en tussen meetings kunt eten.</div>` : ""}
       <label class="f">Wie eet mee</label><div class="whosel" id="ssWho">${SLOTS.map((x) => `<button type="button" data-w="${x}" class="${pm.who.includes(x) ? "on" : ""}">${esc(nameOf(x))}</button>`).join("")}</div>
-      <label class="f">Wat</label><div class="stack" style="gap:8px" id="ssOpts">${opts.map((o) => `<button class="mopt${o.id === pm.id ? " sel" : ""}" data-id="${o.id}"><span><b>${esc(o.t)}</b><small>${o.go ? "💼 mee te nemen · " : pm.office && slot !== "ontbijt" ? "🏠 alleen thuis · " : ""}${o.prep === "0 min" ? "geen bereiding" : o.prep + " bereiden"}</small>${o.how ? `<i class="how">${esc(o.how)}</i>` : ""}</span><span class="num">${o.p} g · ${o.k} kcal</span></button>`).join("")}</div>
+      <label class="f">Kies voor</label><div class="forsel" id="ssFor">${[["samen", "Samen hetzelfde"], ...SLOTS.map((x) => [x, nameOf(x)])].map(([v, t]) => `<button type="button" data-f="${v}" class="${forP === v ? "on" : ""}">${esc(t)}${v !== "samen" && bdOn(v) ? " 📗" : ""}</button>`).join("")}</div>
+      <div class="stack" style="gap:8px;margin-top:10px" id="ssOpts">${optsHTML()}</div>
       <button class="link small" id="ssAll" style="margin-top:12px">Deze keuze voor de hele week</button>
     </div>`, (el) => {
-    let cur = pm.id, who = pm.who.slice();
+    let cur = null, who = pm.who.slice();
+    const setFor = (id, days) => setWeekDays(key, (w) => { days.forEach((d) => { const day = (w.days[d] = w.days[d] || {}); day.meals = day.meals || {};
+      if (forP === "samen") { day.meals[slot] = Object.assign({}, day.meals[slot] || {}, { id }); SLOTS.forEach((x) => delete day.meals[slot + "@" + x]); } else day.meals[slot + "@" + forP] = { id }; }); });
     $("#ssOff", el).onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; const v = b.dataset.v === "1"; setMeal(key, k, slot, { off: v }); $("#ssOff", el).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); $("#ssBody", el).style.display = v ? "none" : ""; };
     $("#ssWho", el).onclick = (e) => { const b = e.target.closest("[data-w]"); if (!b) return; const w = b.dataset.w; who = who.includes(w) ? who.filter((x) => x !== w) : who.concat([w]); if (!who.length) { setMeal(key, k, slot, { off: true, who: SLOTS }); closeSheet(); toast("Niemand eet mee: op niet thuis gezet"); return; } b.classList.toggle("on"); setMeal(key, k, slot, { who }); };
-    $("#ssOpts", el).onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; cur = b.dataset.id; setMeal(key, k, slot, { id: cur }); el.querySelectorAll("#ssOpts .mopt").forEach((x) => x.classList.toggle("sel", x === b)); toast("Aangepast"); };
-    $("#ssAll", el).onclick = () => { setWeekDays(key, (w) => { WEEK.forEach((d) => { const day = (w.days[d] = w.days[d] || {}); day.meals = day.meals || {}; day.meals[slot] = Object.assign({}, day.meals[slot] || {}, { id: cur }); }); }); closeSheet(); toast(`${PLAN_NAME[slot]}: hele week hetzelfde`); };
+    $("#ssFor", el).onclick = (e) => { const b = e.target.closest("[data-f]"); if (!b) return; forP = b.dataset.f; cur = null; $("#ssFor", el).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); $("#ssOpts", el).innerHTML = optsHTML(); };
+    $("#ssOpts", el).onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; cur = b.dataset.id; setFor(cur, [k]); el.querySelectorAll("#ssOpts .mopt").forEach((x) => x.classList.toggle("sel", x === b)); toast(forP === "samen" ? "Aangepast" : `Aangepast voor ${nameOf(forP)}`); };
+    $("#ssAll", el).onclick = () => { const id = cur || planMeal(key, k, slot, forP === "samen" ? undefined : forP).id; setFor(id, WEEK); closeSheet(); toast(`${PLAN_NAME[slot]}: hele week hetzelfde${forP === "samen" ? "" : " voor " + nameOf(forP)}`); };
   });
 }
 /* ================= Zondag-ritueel: plan je week in 4 stappen ================= */
@@ -1064,8 +1162,9 @@ async function varietyIdeas(k, n, exclude, block) {
 }
 // Swipe through breakfast/lunch ideas per person; liking one asks "how many days?" until each person's week is full. Undo restores the last choice.
 function pickMealsStep(slot, key, label, dots, next, back) {
-  const opts = MEALS[slot].slice(); const daysN = 7; let oi = 0; let cnt = slot === "lunch" ? 3 : 4;
-  const filled = { jeroen: [], partner: [] }; const hist = []; let who = "samen";
+  const daysN = 7; let oi = 0; let cnt = slot === "lunch" ? 3 : 4;
+  const filled = { jeroen: [], partner: [] }; const hist = []; let who = anyBd() ? S.slot : "samen";
+  let opts = mealOptions(slot, who === "samen" ? null : who);
   const ppl = () => (who === "samen" ? SLOTS.slice() : [who]);
   const left = () => Math.min(...ppl().map((p) => daysN - filled[p].length));
   const allFull = () => SLOTS.every((p) => filled[p].length >= daysN);
@@ -1074,13 +1173,13 @@ function pickMealsStep(slot, key, label, dots, next, back) {
     el.innerHTML = `${dots}<h2>${slot === "ontbijt" ? "Ontbijt" : "Lunch"} ${label}</h2>
       <div class="forsel">${[["samen", "Samen"], ...SLOTS.map((p) => [p, nameOf(p)])].map(([v, t]) => `<button class="${who === v ? "on" : ""}" data-who="${v}">${esc(t)}</button>`).join("")}</div>
       ${SLOTS.map((p) => `<div class="pfill${ppl().includes(p) ? "" : " dim"}"><b>${esc(nameOf(p).slice(0, 1))}</b><div class="fillbar"><i style="width:${(filled[p].length / daysN) * 100}%"></i></div><span class="tiny">${filled[p].length}/7 · ${esc(sum(p))}</span></div>`).join("")}
-      ${L > 0 && o ? `<div class="tcard mcard" id="tcard"><div class="tph">${o.e || "🍽"}</div><div class="tcb"><span class="tcat">${o.prep === "0 min" ? "geen bereiding" : o.prep}${o.go ? " · mee te nemen" : ""}${/boterham|brood/i.test(o.t) ? " · bakkersbrood" : ""}</span><h3>${esc(o.t)}</h3><span class="tiny">${o.p} g eiwit · ${o.k} kcal</span>${o.how ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.how)}</p>` : ""}</div><div class="tstamp yes">JA</div><div class="tstamp no">NEE</div></div>
+      ${L > 0 && o ? `<div class="tcard mcard" id="tcard"><div class="tph">${o.e || "🍽"}</div><div class="tcb"><span class="tcat">${o.fat ? `<i class="fat ${o.fat}">${fatLabel(o.fat)}</i> ` : ""}${o.prep === "0 min" ? "geen bereiding" : o.prep}${o.go ? " · mee te nemen" : ""}${/boterham|brood/i.test(o.t) ? " · bakkersbrood" : ""}${o.book ? " · e-book " + o.book : ""}</span><h3>${esc(o.t)}</h3><span class="tiny">${o.p} g eiwit · ${o.k} kcal</span>${o.how ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.how)}</p>` : o.bd && o.bd.ing ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.bd.ing.filter((i) => i[1] != null).map((i) => i[0]).slice(0, 6).join(" · "))}</p>` : ""}</div><div class="tstamp yes">JA</div><div class="tstamp no">NEE</div></div>
       <div class="daysel"><span>Hoeveel dagen${who === "samen" ? " samen" : " voor " + esc(nameOf(who))}?</span><div class="stepper"><button type="button" id="cMin">−</button><b class="num" id="cN">${Math.min(cnt, L)}</b><button type="button" id="cPlus">+</button></div></div>
       <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Nee">✕</button><button class="tb yes" id="tYes" aria-label="Ja">✓</button></div>`
       : L > 0 ? `<div class="card flat small">Alle ideeën gezien. <button class="link small" id="tAgain">Opnieuw bekijken</button></div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`
       : `<div class="card flat" style="text-align:center"><div style="font-size:34px">✅</div><b>${allFull() ? "Week gevuld" : esc(ppl().map(nameOf).join(" en ")) + " zit vol"}</b>${allFull() ? "" : `<p class="small mute">Tik hierboven op ${esc(SLOTS.filter((p) => filled[p].length < daysN).map(nameOf).join(" of "))} om verder te kiezen.</p>`}</div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`}
       <div class="grid2 wsbar"><button class="btn ghost" id="pBack">Terug</button><button class="btn" id="pNext">${!allFull() && (filled.jeroen.length || filled.partner.length) ? "Rest: houd voorstel" : "Volgende"}</button></div>`;
-    el.querySelector(".forsel").onclick = (e) => { const b = e.target.closest("[data-who]"); if (b) { who = b.dataset.who; if (left() > 0 && oi >= opts.length) oi = 0; paint(); } };
+    el.querySelector(".forsel").onclick = (e) => { const b = e.target.closest("[data-who]"); if (b && b.dataset.who !== who) { who = b.dataset.who; opts = mealOptions(slot, who === "samen" ? null : who); oi = 0; paint(); } };
     const n = () => Math.min(cnt, left());
     const cm = $("#cMin"); if (cm) { cm.onclick = () => { cnt = Math.max(1, n() - 1); $("#cN").textContent = n(); }; $("#cPlus").onclick = () => { cnt = Math.min(left(), n() + 1); $("#cN").textContent = n(); }; }
     const go = (yes) => { const c = $("#tcard"); if (c) { c.style.transition = "transform .25s, opacity .25s"; c.style.transform = `translateX(${yes ? 120 : -120}%) rotate(${yes ? 12 : -12}deg)`; c.style.opacity = 0; }
@@ -1095,9 +1194,11 @@ function pickMealsStep(slot, key, label, dots, next, back) {
     $("#pNext").onclick = () => {
       if (filled.jeroen.length || filled.partner.length) { const F = {}; SLOTS.forEach((p) => { F[p] = filled[p].slice(); });
         setWeekDays(key, (w) => { WEEK.forEach((k, j) => { const ids = {}; SLOTS.forEach((p) => { if (F[p][j]) ids[p] = F[p][j]; }); if (!Object.keys(ids).length) return;
-          const d = (w.days[k] = w.days[k] || {}); d.meals = d.meals || {}; const base = ids.jeroen || ids.partner;
-          d.meals[slot] = Object.assign({}, d.meals[slot] || {}, { id: base });
-          SLOTS.forEach((p) => { if (ids[p] && ids[p] !== base) d.meals[slot + "@" + p] = { id: ids[p] }; else delete d.meals[slot + "@" + p]; }); }); }); }
+          const d = (w.days[k] = w.days[k] || {}); d.meals = d.meals || {};
+          if (SLOTS.every((p) => ids[p])) { const base = ids[SLOTS[0]]; d.meals[slot] = Object.assign({}, d.meals[slot] || {}, { id: base });
+            SLOTS.forEach((p) => { if (ids[p] !== base) d.meals[slot + "@" + p] = { id: ids[p] }; else delete d.meals[slot + "@" + p]; }); }
+          else SLOTS.forEach((p) => { if (ids[p]) d.meals[slot + "@" + p] = { id: ids[p] }; }); }); }); }
+      if (slot === "lunch" && anyBd()) { const n = bdFixWeek(key); if (n) toast(`${n}× lunch op mager gezet: max 2 vettere maaltijden per dag`); }
       next(); };
   };
   openSheet(`<div class="skeleton" style="height:300px"></div>`, () => paint());
@@ -1127,8 +1228,11 @@ function planWeekFlow(step = 1, key0) {
       q.started = true; const others = chosen().filter((c) => c.k !== k); const idx = WEEK.indexOf(k);
       const near = others.filter((c) => Math.abs(WEEK.indexOf(c.k) - idx) === 1).map((c) => c.cat); const cnt = {}; others.forEach((c) => (cnt[c.cat] = (cnt[c.cat] || 0) + 1));
       const block = new Set(near.concat(Object.keys(cnt).filter((c) => cnt[c] >= 2)));
-      const more = await varietyIdeas(k, 4, [...seen].concat(others.map((c) => c.id)), block); more.forEach((r) => { seen.add(r.id); q.push(r); }); };
-    const card = (r, k) => `<div class="tcard" id="tcard">${r.image ? `<img src="${esc(r.image)}" alt="">` : `<div class="tph">🍽</div>`}<div class="tcb"><span class="tcat">${esc(catLabel(catOf(r.title)))}${r.current ? " · huidig voorstel" : ""}</span><h3>${esc(r.title)}</h3><span class="tiny">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></div><div class="tstamp yes">KIES</div><div class="tstamp no">VOLGENDE</div></div>`;
+      let more = await varietyIdeas(k, 4, [...seen].concat(others.map((c) => c.id)), block);
+      if (anyBd()) { const used = new Set(others.map((c) => String(c.id))); const pool = (S.bd.recipes || []).filter((r) => r.slot === "diner" && !seen.has(r.id) && !used.has(r.id) && !block.has(catOf(r.t)) && !avoidWords().some((w) => r.t.toLowerCase().includes(w))).sort(() => Math.random() - 0.5).slice(0, 2).map(bdIdea);
+        const mixd = []; while (more.length || pool.length) { if (pool.length) mixd.push(pool.shift()); if (more.length) mixd.push(more.shift()); if (more.length) mixd.push(more.shift()); } more = mixd; }
+      more.forEach((r) => { seen.add(r.id); q.push(r); }); };
+    const card = (r, k) => `<div class="tcard" id="tcard">${r.image ? `<img src="${esc(r.image)}" alt="">` : `<div class="tph">🍽</div>`}<div class="tcb"><span class="tcat">${r.bd || BDI[r.id] ? `📗 Broodje Dunner · ${fatLabel(r.fat || (BDI[r.id] || {}).fat)} · ` : ""}${esc(catLabel(catOf(r.title)))}${r.current ? " · huidig voorstel" : ""}</span><h3>${esc(r.title)}</h3><span class="tiny">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></div><div class="tstamp yes">KIES</div><div class="tstamp no">VOLGENDE</div></div>`;
     const strip = () => `<div class="tstrip">${WEEK.map((k, j) => { const x = daysOf(key)[k] || {}; return `<button class="tsd${j === di ? " on" : ""}${x.dinnerOff ? " off" : x.meal ? " has" : ""}" data-go="${j}"><span>${k}</span><i>${x.dinnerOff ? "🚪" : x.meal ? catIcon(catOf(x.meal)) : "·"}</i></button>`; }).join("")}</div>`;
     const paint = async () => { const k = WEEK[di]; const el = $("#sheetBody"); if (!el) return;
       el.innerHTML = `${dots}<h2>Avondeten ${label}</h2>${strip()}<p class="small" style="margin:10px 0 8px"><b style="text-transform:capitalize">${DAYNAME[k]}</b> · swipe naar rechts om te kiezen, naar links voor een ander idee.</p><div class="tdeck" id="tdeck"><div class="skeleton" style="height:340px;border-radius:22px"></div></div>
@@ -1281,7 +1385,7 @@ async function recipeSheet(k, id, key = weekKey(0)) {
     <p class="tiny mute" style="margin:-4px 0 4px">Vink uit wat je al in huis hebt.</p>
     <div id="ingList">${ingRows()}</div>
     <details class="card flat" style="margin-top:14px"><summary class="link">Bereiding (${r.steps.length} stappen)</summary><ol class="steps rsteps" style="margin-top:8px">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${r.tips.length ? `<p class="small" style="margin-top:8px"><b>Tip</b> ${r.tips.map(esc).join("<br>")}</p>` : ""}</details>
-    <p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>
+    ${r.url ? `<p style="margin-top:12px"><a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener">Bekijk op Allerhande</a></p>` : r.bd ? `<p class="tiny mute" style="margin-top:12px">📗 ${esc(r.description)} · voedingswaarde is een schatting op basis van de ingrediënten</p>` : ""}
     <div class="grid2 wsbar"><button class="btn ghost" id="other">Ander recept</button><button class="btn" id="toList">Op lijst</button></div>`;
   const el = $("#sheetBody"); const cnt = () => { $("#toList").textContent = `Op lijst (${el.querySelectorAll("#ingList input:checked").length})`; }; cnt();
   el.querySelector("#ingList").onchange = cnt;
@@ -1302,9 +1406,9 @@ function recipeSearchSheet(k, q, key = weekKey(0), curId) {
   <button type="button" class="link small" id="rsMore" style="margin-top:8px">Andere voorstellen</button>
   <div class="section-title" style="margin-top:14px"><h3>Zelf zoeken</h3></div>
   <form class="row" id="rsF" style="margin-top:4px"><input class="grow" id="rsQ" value="${esc(q)}" placeholder="bijv. kipcurry, wraps, ovenschotel"><button class="btn sm">Zoek</button></form>
-  <div class="chips" style="margin-top:8px">${["kip eiwitrijk", "snel 20 minuten", "ovenschotel kinderen", "pasta mager", "vis airfryer"].map((c) => `<button type="button" data-q="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+  <div class="chips" style="margin-top:8px">${S.bd ? `<button type="button" data-q="📗 Broodje Dunner">📗 Broodje Dunner</button>` : ""}${["kip eiwitrijk", "snel 20 minuten", "ovenschotel kinderen", "pasta mager", "vis airfryer"].map((c) => `<button type="button" data-q="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <div id="rsR" class="stack" style="gap:10px;margin-top:6px"></div>`, (el) => {
-    const row = (r, i, attr) => `<button class="rres" ${attr}="${i}">${r.image ? `<img class="thumb" src="${esc(r.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(r.title)}</span><span class="tiny mute">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></span>${CHEV}</button>`;
+    const row = (r, i, attr) => `<button class="rres" ${attr}="${i}">${r.image ? `<img class="thumb" src="${esc(r.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(r.title)}</span><span class="tiny mute">${r.bd ? `📗 ${fatLabel(r.fat)} · ` : ""}${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></span>${CHEV}</button>`;
     const pick = (r) => { const day = dayFrom(r); setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, day, { dinnerOff: false }); }); toast("Recept gekozen"); recipeSheet(k, r.id, key); };
     let shown = [];
     const sugg = async () => { const g = sheetGen; const box = $("#rsS", el); box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
@@ -1314,13 +1418,17 @@ function recipeSearchSheet(k, q, key = weekKey(0), curId) {
       box.onclick = (e) => { const b = e.target.closest("[data-s]"); if (b) pick(list[+b.dataset.s]); }; };
     $("#rsMore", el).onclick = sugg; sugg();
     const run = async (qq) => {
-      const g = sheetGen; const box = $("#rsR", el); if (!qq) { box.innerHTML = ""; return; } box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
+      const g = sheetGen; const box = $("#rsR", el); if (!qq) { box.innerHTML = ""; return; }
+      const bdAll = ((S.bd && S.bd.recipes) || []).filter((r) => r.slot === "diner");
+      if (qq === "📗 Broodje Dunner") { const L = bdAll.map(bdIdea); box.innerHTML = L.map((r, i) => row(r, i, "data-n")).join(""); box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) pick(L[+b.dataset.n]); }; return; }
+      const loc = bdAll.filter((r) => qq.toLowerCase().split(/\s+/).filter((w) => w.length > 2).some((w) => r.t.toLowerCase().includes(w))).map(bdIdea);
+      box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
       try { const clean = qq.replace(/\(.*?\)/g, " ").split(/[:,]/)[0].replace(/['"’]/g, "").replace(/\s+/g, " ").trim(); const words = clean.split(" ").filter((w) => w.length > 2 && !/^(met|van|uit|en|de|het|een)$/i.test(w));
         const tries = [clean, words.slice(0, 3).join(" "), words.slice(0, 2).join(" "), words[0] || clean].filter((v, i, a) => v && a.indexOf(v) === i);
         let d = null; for (const t of tries) { d = searchCache[t] || (searchCache[t] = await ahCall({ action: "recipes", q: t, size: 12 })); if (d.recipes.length) break; }
         if (!sheetLive(g)) return;
-        box.innerHTML = d.recipes.map((r, i) => row(r, i, "data-n")).join("") || '<p class="mute small">Niets gevonden. Probeer een ander woord.</p>';
-        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) pick(d.recipes[+b.dataset.n]); };
+        const all = loc.concat(d.recipes); box.innerHTML = all.map((r, i) => row(r, i, "data-n")).join("") || '<p class="mute small">Niets gevonden. Probeer een ander woord.</p>';
+        box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) pick(all[+b.dataset.n]); };
       } catch (e) { if (sheetLive(g)) box.innerHTML = '<p class="err">Zoeken lukte niet. Probeer het zo opnieuw.</p>'; }
     };
     $("#rsF", el).onsubmit = (e) => { e.preventDefault(); $("#rsQ", el).blur(); run($("#rsQ", el).value.trim()); };
@@ -1640,7 +1748,7 @@ function renderChat(extra) {
 }
 function context() {
   const p = P(); const since = new Date(); since.setDate(since.getDate() - 21); const s = ymd(since);
-  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s).map((x) => { const f = x.food || []; return { datum: x.date, eiwit: f.reduce((a, b) => a + (b.p || 0), 0) || null, kcal: f.reduce((a, b) => a + (b.k || 0), 0) || null, afgevinkt: Object.keys(x).filter((k) => x[k] === true), trek: (x.cravings || []).map((c) => c.at + " " + c.res) }; }), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null, x.restingHR || null, x.activeKcal || null]), weekplan: Object.fromEntries([["deze", 0], ["volgende", 1]].map(([n, o]) => [n, Object.fromEntries(WEEK.map((k) => [k, Object.fromEntries(PLAN_SLOTS.map((sl) => { const pm = planMeal(weekKey(o), k, sl); return [sl, pm.off ? "niet thuis" : sl === "diner" ? (pm.recipe ? pm.recipe.meal : null) : `${pm.id} ${pm.item ? pm.item.t : ""}${pm.who.length < SLOTS.length ? " (alleen " + pm.who.map(nameOf).join(", ") + ")" : ""}`]; }))]))])), maaltijdkeuzes: Object.fromEntries(["ontbijt", "snack1", "lunch", "snack2"].map((sl) => [sl, MEALS[sl].map((m) => `${m.id}: ${m.t}`)])), boodschappen: shopList().map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
+  return JSON.stringify({ vandaag: today(), weekdag: WD[new Date().getDay()], week: WK(), profiel: p, gewicht: S.w.filter((x) => x.date >= s).map((x) => [x.date, x.kg, x.waist || null]), trainingen: S.t.filter((x) => x.date >= s).map((x) => [x.date, x.type, x.min]), dagen: Object.values(S.c).filter((x) => x.date >= s).map((x) => { const f = x.food || []; return { datum: x.date, eiwit: f.reduce((a, b) => a + (b.p || 0), 0) || null, kcal: f.reduce((a, b) => a + (b.k || 0), 0) || null, afgevinkt: Object.keys(x).filter((k) => x[k] === true), trek: (x.cravings || []).map((c) => c.at + " " + c.res) }; }), gezondheid: Object.values(S.h).filter((x) => x.date >= s).map((x) => [x.date, x.steps || null, x.sleepHours || null, x.restingHR || null, x.activeKcal || null]), weekplan: Object.fromEntries([["deze", 0], ["volgende", 1]].map(([n, o]) => [n, Object.fromEntries(WEEK.map((k) => [k, Object.fromEntries(PLAN_SLOTS.map((sl) => { const pm = planMeal(weekKey(o), k, sl); return [sl, pm.off ? "niet thuis" : sl === "diner" ? (pm.recipe ? pm.recipe.meal : null) : `${pm.id} ${pm.item ? pm.item.t : ""}${pm.who.length < SLOTS.length ? " (alleen " + pm.who.map(nameOf).join(", ") + ")" : ""}`]; }))]))])), maaltijdkeuzes: Object.fromEntries(["ontbijt", "snack1", "lunch", "snack2"].map((sl) => [sl, mealOptions(sl, S.slot).slice(0, 40).map((m) => `${m.id}: ${m.t}${m.fat ? " [" + fatLabel(m.fat) + "]" : ""}`)])), eetplan: bdOn(S.slot) ? "Broodje Dunner (e-books van Bo). Regels: per dag maximaal 2 vettere maaltijden (ontbijt, lunch, avond), minstens 1 magere. Max 2 eieren per dag. Tussendoortjes bij voorkeur mager (rauwkost, gerookte kipfilet met augurk, kwark met rood fruit); niet nog een handje noten als er al noten in de maaltijden zitten. Zondagavond cheatmeal met 2 à 3 glazen wijn. Recepten met id b..-.. komen uit de e-books; noem deze bij voorkeur." : null, boodschappen: shopList().map((x) => x.t), picnicVaakBesteld: ((S.picnic && S.picnic.top) || []).slice(0, 20).map((x) => x.name), partner: SLOTS.filter((x) => x !== S.slot).map((x) => (S.profiles[x] ? { naam: S.profiles[x].name, doel: S.profiles[x].goal, sportdagen: S.profiles[x].sportNote || "", lustNiet: S.profiles[x].noEat || "" } : null)) });
 }
 const SYSTEM = () => `Je bent de persoonlijke leefstijlcoach in de app "Buikbende" van een gezin in Delft (twee kinderen onder de 3). Antwoord altijd in het Nederlands, kort en praktisch (max ±150 woorden), warm en zonder preken. Zeg het eerlijk als je iets niet zeker weet. Je bent geen arts; verwijs bij klachten naar de huisarts.
 Boodschappen doen ze 1x per week, als het weekmenu vastligt. Er is geen bedrijfskantine: lunch gaat mee van huis. Ontbijt, lunch, tussendoortjes en trek-alternatieven komen alleen uit wat in huis is: de basis (${STAPLES.concat(PANTRY).join(", ")}) plus de ingrediënten van het weekmenu. Max 5 minuten bereiding; stel niets voor waarvoor extra boodschappen nodig zijn. Herhaling is prima. Jeroen lust geen koffie (alleen cappuccino met suiker, die is geschrapt). Voor cafeïne: zwarte of groene thee of cola zero, vóór 14:00; een cappuccino met halfvolle melk en zoetje alleen af en toe.
@@ -1752,11 +1860,13 @@ function pgGoals() { const p = P();
   }); }
 function pgPlan() { const p = P();
   subSheet("Trainingsschema", `<p class="small mute">Wat staat er per dag? Zet er een tijd bij (bijv. "HYROX Volt 19:00"), dan komt het op die tijd in je dagschema. Woorden als <i>core</i> en <i>opdruk</i> zetten die oefeningen erbij.</p>
+    ${S.bd ? `<label class="pkrow" style="margin-top:4px"><span><b>📗 Broodje Dunner volgen</b><small>Ontbijt, lunch en tussendoor uit de e-books, avondeten ook als optie. Max 2 vettere maaltijden per dag.</small></span><input type="checkbox" class="sw" id="bdSw" ${bdOn(S.slot) ? "checked" : ""}></label>` : ""}
     <label class="f">Thuiswerkdagen (lunch en tussendoor thuis)</label><div class="whosel" id="hdSel" style="flex-wrap:wrap">${["ma", "di", "wo", "do", "vr"].map((k) => `<button type="button" data-hd="${k}" class="${homeDays(S.slot).includes(k) ? "on" : ""}" style="flex:1 0 18%;text-transform:capitalize">${k}</button>`).join("")}</div>
     <p class="tiny mute" style="margin-top:6px">Op kantoordagen kiest de app tussendoortjes die je meeneemt en tussen meetings kunt eten.</p>
     <form id="plf" class="stack" style="gap:8px;margin-top:12px">${WEEK.map((k) => `<label class="planrow"><b>${DAYNAME[k]}</b><input id="plan_${k}" placeholder="Rust"></label>`).join("")}
     <p style="margin-top:8px"><button class="btn block">Opslaan</button></p></form>`, (el) => {
     WEEK.forEach((k) => ($("#plan_" + k, el).value = (p.plan && p.plan[k]) || ""));
+    const bs = $("#bdSw", el); if (bs) bs.onchange = () => { const q = Object.assign(structuredClone(P()), { bd: bs.checked }); S.profiles[S.slot] = q; save("p/" + S.slot, q); toast(bs.checked ? "Broodje Dunner staat aan" : "Broodje Dunner staat uit"); };
     $("#hdSel", el).onclick = (e) => { const b = e.target.closest("[data-hd]"); if (!b) return; b.classList.toggle("on"); const hd = [...el.querySelectorAll("[data-hd].on")].map((x) => x.dataset.hd); saveProfile({ homeDays: hd }); };
     $("#plf", el).onsubmit = (e) => { e.preventDefault(); saveProfile({ plan: Object.fromEntries(WEEK.map((k) => [k, $("#plan_" + k, el).value.trim()])) }); profileSheet(); };
   }); }
