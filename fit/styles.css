@@ -572,3 +572,8 @@ ol.steps li{margin-bottom:8px}
 .bdline.today{border:0;border-radius:12px;background:var(--surface-2);margin:0 0 8px}.bdline.today.warn{background:#fff1e2}
 .bdhow{margin-top:8px}.bdhow .badge{margin-right:6px}
 .bding{margin:8px 0 0 18px;font-size:14px;line-height:1.5}.bdhow .rsteps{margin-top:8px}
+/* v39: zuinig plannen */
+.mcard .reuse,.tcard .reuse{margin-top:8px;font-size:12.5px;font-weight:700;color:#bff0a8}
+.smartfill{display:block;margin:10px auto 0}
+.sname .sadv{display:block;font-style:normal;font-size:12px;margin-top:3px;line-height:1.35}
+.sadv.good{color:#24561a}.sadv.warn{color:#9a4b00}.sadv.left{color:var(--mute)}

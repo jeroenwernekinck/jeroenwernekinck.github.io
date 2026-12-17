@@ -407,6 +407,10 @@ function mealOptions(slot, person) {
 // Default plan for someone on Broodje Dunner: lean breakfast, lunch alternates (portable on office days), lean snacks
 function bdDefault(key, k, slot, person) {
   const i = WEEK.indexOf(k); const s = seeded(key + person); const office = atOffice(person, k);
+  const wp = bdWeekPlan(key, person);
+  if (wp) { if (slot === "ontbijt") return i < 4 ? wp.b[0] : wp.b[1];
+    if (slot === "lunch") { const l = i % 2 ? wp.l[1] : wp.l[0]; return !office || l.go ? l : wp.l.find((x) => x.go) || l; }
+    if (slot === "snack1") return wp.s[0]; if (slot === "snack2") return wp.s[1] || wp.s[0]; }
   const pick = (arr) => (arr.length ? arr[(s + i * 3) % arr.length] : null);
   if (slot === "ontbijt") return pick(bdList("ontbijt").filter((x) => x.fat === "mager" && (!office || x.go || x.bd.min <= 5)));
   if (slot === "lunch") { const all = bdList("lunch").filter((x) => !office || x.go); const want = i % 2 ? "vet" : "mager"; return pick(all.filter((x) => x.fat === want)) || pick(all); }
@@ -482,13 +486,13 @@ function myPlan(slot, d = today()) {
 // Shopping from the plan: whole packs, leftovers add a portion to the previous dinner.
 function planShopping(key) {
   const need = {}; const extra = {}; const add = (p, q) => (need[p] = (need[p] || 0) + q); const bdNeed = new Map();
-  const bdAdd = (r, person) => { const f = 1 / (r.n || 1); (r.ing || []).forEach(([n, q, u]) => { if (/^(peper|zout|peper (en|&) zout|water)$/i.test(n)) return; const kk = n.toLowerCase() + "|" + u; const x = bdNeed.get(kk) || { name: n, q: 0, unit: q == null ? "" : BD_U[u] || "", src: new Set(), loose: q == null }; if (q != null) x.q += q * f; x.src.add(`${nameOf(person).slice(0, 1)}: ${shortTitle(r.t)}`); bdNeed.set(kk, x); }); };
+  const bdAdd = (r, person, day) => { const f = 1 / (r.n || 1); (r.ing || []).forEach(([n, q, u]) => { if (/^(peper|zout|peper (en|&) zout|water)$/i.test(n)) return; const kk = n.toLowerCase() + "|" + u; const x = bdNeed.get(kk) || { name: n, q: 0, unit: q == null ? "" : BD_U[u] || "", src: new Set(), days: new Set(), loose: q == null }; if (q != null) x.q += q * f; if (day) x.days.add(day); x.src.add(`${nameOf(person).slice(0, 1)}: ${shortTitle(r.t)}`); bdNeed.set(kk, x); }); };
   WEEK.forEach((k, i) => { ["ontbijt", "snack1", "lunch", "snack2"].forEach((slot) => { const pm = planMeal(key, k, slot); if (pm.off) return;
-    pm.who.forEach((person) => { const it = planMeal(key, k, slot, person).item; if (!it) return; if (it.bd) { bdAdd(it.bd, person); return; } Object.entries(it.ing).forEach(([p, q]) => add(p, q));
+    pm.who.forEach((person) => { const it = planMeal(key, k, slot, person).item; if (!it) return; if (it.bd) { bdAdd(it.bd, person, k); return; } Object.entries(it.ing).forEach(([p, q]) => add(p, q));
       if (it.leftover && i > 0) extra[WEEK[i - 1]] = (extra[WEEK[i - 1]] || 0) + 1; }); }); });
   const basics = Object.entries(need).map(([p, q]) => { const pr = PROD[p]; const packs = Math.max(1, Math.ceil(q / pr.pack - 0.05));
     return { p, need: q, bakker: !!pr.bakker, t: pr.pack > 1 ? `${pr.n} ${pr.ps}${packs > 1 ? ` × ${packs}` : ""}` : `${pr.n} × ${Math.ceil(q)}`, q: pr.n, stock: !!pr.stock }; });
-  const bd = [...bdNeed.values()].map((x) => ({ name: x.name, q: x.loose ? null : Math.round(x.q * 10) / 10, unit: x.unit, src: [...x.src].slice(0, 3).join(", ") + (x.src.size > 3 ? ` +${x.src.size - 3}` : "") }));
+  const bd = [...bdNeed.values()].map((x) => ({ name: x.name, q: x.loose ? null : Math.round(x.q * 10) / 10, unit: x.unit, src: [...x.src].slice(0, 3).join(", ") + (x.src.size > 3 ? ` +${x.src.size - 3}` : ""), days: [...x.days] }));
   return { basics, extra, bd };
 }
 function mealCounts(key) { let home = 0, off = 0; WEEK.forEach((k) => PLAN_SLOTS.forEach((s) => { const pm = planMeal(key, k, s); if (s === "diner" && !pm.recipe && !pm.off) return; pm.off ? off++ : home++; })); return { home, off }; }
@@ -941,30 +945,60 @@ function plainName(n) {
 /* ================= Slim samenvoegen: zelfde soort product → één (groot)verpakking =================
    Per groep: basiseenheid, omrekening van receptheden, en AH-verpakkingen (bij benadering). */
 const CANON = [
+  // Broodje Dunner and breakfast/lunch staples. life = days it stays fresh after shopping; pantry = keeps for weeks; freeze = can go in the freezer
+  { k: "kwark", re: /magere (franse )?kwark|^kwark$/i, n: "Magere Franse kwark", base: "g", per: { el: 15, kg: 1000 }, packs: [[1000, "Magere Franse kwark 1 kg (emmer)"], [500, "Magere Franse kwark 500 g"]], life: 8 },
+  { k: "grieks", re: /optimel griekse|griekse (stijl )?yoghurt/i, n: "Optimel Griekse stijl vanille", base: "g", per: { ml: 1 }, packs: [[500, "Optimel Griekse stijl vanille 500 g"]], life: 8 },
+  { k: "optimel", re: /^optimel( bosvruchten)?( yoghurt)?$|optimel bosvruchten/i, n: "Optimel bosvruchten", base: "ml", per: { g: 1, l: 1000 }, packs: [[1000, "Optimel bosvruchten 1 L"], [500, "Optimel bosvruchten 500 ml"]], life: 8 },
+  { k: "hut", re: /h[üu]ttenk[äa]se|cottage cheese/i, n: "Hüttenkäse", base: "g", per: { el: 15 }, packs: [[200, "Hüttenkäse 200 g"]], life: 6 },
+  { k: "zspread", re: /zuivelspread/i, n: "Zuivelspread light", base: "g", per: { el: 15, tl: 5 }, packs: [[150, "Zuivelspread light 150 g"]], life: 10 },
+  { k: "feta", re: /feta/i, n: "Feta light", base: "g", per: {}, packs: [[200, "Feta light 200 g"]], life: 6 },
+  { k: "mozz", re: /mozzarella/i, n: "Mozzarella light", base: "g", per: {}, packs: [[125, "Mozzarella light 125 g"]], life: 4 },
+  { k: "parm", re: /parmezaan|parmigiano/i, n: "Parmezaanse kaas", base: "g", per: { el: 6 }, packs: [[200, "Parmezaanse kaas (stuk) 200 g"], [100, "Parmezaanse kaas 100 g"]], life: 28 },
+  { k: "gkip", re: /gerookte kip/i, n: "Gerookte kipfilet", base: "g", per: { plak: 10, plakjes: 10, plakken: 10 }, packs: [[150, "Gerookte kipfilet 150 g"]], life: 5 },
+  { k: "spin", re: /^(verse )?spinazie$/i, n: "Verse spinazie", base: "g", per: { handje: 30 }, packs: [[400, "Verse spinazie 400 g"], [200, "Verse spinazie 200 g"]], life: 3 },
+  { k: "rucola", re: /rucola|sla ?melange|slamelange/i, n: "Rucola / slamelange", base: "g", per: { handje: 20 }, packs: [[150, "Rucola 150 g"], [75, "Rucola 75 g"]], life: 4 },
+  { k: "ijsberg", re: /ijsbergsla/i, n: "IJsbergsla", base: "st", per: { handje: 1 / 8 }, packs: [[1, "IJsbergsla (krop)"]], life: 6 },
+  { k: "komk", re: /^komkommer$/i, n: "Komkommer", base: "st", per: { plakjes: 1 / 30, plakken: 1 / 30, plak: 1 / 30 }, packs: [[1, "Komkommer"]], life: 6 },
+  { k: "cherry", re: /cherry ?toma(at|ten)|cherrytomaatjes/i, n: "Cherrytomaatjes", base: "g", per: { st: 12, stuks: 12, "": 12, bakje: 250 }, packs: [[250, "Cherrytomaatjes 250 g"]], life: 7 },
+  { k: "tomaat", re: /^(tros)?tomaat$|^(tros)?tomaten$/i, n: "Trostomaten", base: "st", per: { plakjes: 1 / 6, plakken: 1 / 6, plak: 1 / 6, g: 1 / 100 }, packs: [[5, "Trostomaten 500 g"], [1, "Tomaat (los)"]], life: 7 },
+  { k: "champ", re: /champignon/i, n: "Champignons", base: "g", per: {}, packs: [[400, "Champignons 400 g"], [250, "Champignons 250 g"]], life: 4 },
+  { k: "bessen", re: /^blauwe bessen$/i, n: "Blauwe bessen", base: "g", per: { handje: 40 }, packs: [[300, "Blauwe bessen 300 g"], [125, "Blauwe bessen 125 g"]], life: 5, tip: "bevroren blauwe bessen houden weken" },
+  { k: "baard", re: /bevroren aardbeien|diepvries aardbeien/i, n: "Diepvries aardbeien", base: "g", per: { st: 15, stuks: 15 }, packs: [[450, "Diepvries aardbeien 450 g"]], pantry: true },
+  { k: "rfruit", re: /bevroren (rood ?fruit|frambozen|kersen)|diepvries rood fruit/i, n: "Diepvries rood fruit", base: "g", per: {}, packs: [[750, "Diepvries rood fruit 750 g"], [300, "Diepvries rood fruit 300 g"]], pantry: true },
+  { k: "banaan", re: /^banaan$|^bananen$/i, n: "Bananen", base: "st", per: { g: 1 / 120 }, packs: [[5, "Bananen (tros)"], [1, "Banaan (los)"]], life: 6 },
+  { k: "avo", re: /avocado/i, n: "Avocado's", base: "st", per: { g: 1 / 170 }, packs: [[2, "Avocado's 2 stuks"], [1, "Avocado (los)"]], life: 4 },
+  { k: "appel", re: /^appel(s)?$/i, n: "Appels", base: "st", per: { g: 1 / 150 }, packs: [[6, "Appels 1 kg"], [1, "Appel (los)"]], life: 14 },
+  { k: "mmelk", re: /^magere melk$/i, n: "Magere melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Magere melk 1 L"]], life: 7 },
+  { k: "haver", re: /havervlokken|havermout/i, n: "Grof volkoren havervlokken", base: "g", per: { el: 10, kg: 1000 }, packs: [[500, "Grof volkoren havervlokken 500 g"]], pantry: true },
+  { k: "cornfl", re: /cornflakes/i, n: "Cornflakes", base: "g", per: { handje: 10 }, packs: [[375, "Cornflakes 375 g"]], pantry: true },
+  { k: "rozijn", re: /rozijnen/i, n: "Rozijnen", base: "g", per: {}, packs: [[250, "Rozijnen 250 g"]], pantry: true },
+  { k: "noten", re: /pecannoten|cashewnoten|pistache|onbehandelde noten|ongezouten noten/i, n: "Ongezouten noten", base: "g", per: { handje: 15 }, packs: [[200, "Ongezouten noten 200 g"]], pantry: true },
+  { k: "pita", re: /pita ?broodje|pitabroodjes/i, n: "Volkoren pitabroodjes", base: "st", per: {}, packs: [[6, "Volkoren pitabroodjes 6 stuks"]], life: 30, freeze: true },
   { k: "ui", re: /^(gele |grote |middelgrote |kleine )?(ui|uien)$/i, n: "Uien", base: "st", per: { g: 1 / 150, kg: 1000 / 150 }, packs: [[7, "Uien 1 kg"], [3, "Uien 500 g"], [1, "Ui (los)"]] },
   { k: "rui", re: /^rode (ui|uien)$/i, n: "Rode uien", base: "st", per: { g: 1 / 120 }, packs: [[4, "Rode uien 500 g"], [1, "Rode ui (los)"]] },
   { k: "knof", re: /knoflook/i, n: "Knoflook", base: "teen", per: { st: 1, teentje: 1, teentjes: 1, teen: 1, tenen: 1, bol: 10 }, packs: [[10, "Knoflook (bol)"]] },
-  { k: "kip", re: /^(kip(dij)?(filet|filets|dijfilet|dijfilets)?(reepjes|blokjes|stukjes|stukken)?|kippendij(en|filet|filets)?|kipdijen)$/i, n: "Kipfilet", base: "g", per: { kg: 1000, st: 150, stuks: 150 }, packs: [[1000, "Kipfilet 1 kg"], [500, "Kipfilet 500 g"], [300, "Kipfilet 300 g"]] },
-  { k: "gehakt", re: /gehakt/i, n: "Rundergehakt mager", base: "g", per: { kg: 1000 }, packs: [[1000, "Rundergehakt 1 kg"], [500, "Rundergehakt 500 g"], [300, "Rundergehakt 300 g"]] },
-  { k: "zalm", re: /zalm/i, n: "Zalmfilet", base: "g", per: { st: 125, stuks: 125 }, packs: [[500, "Zalmfilet 4 stuks"], [250, "Zalmfilet 2 stuks"]] },
+  { k: "kip", re: /^(kip(dij)?(filet|filets|dijfilet|dijfilets)?(reepjes|blokjes|stukjes|stukken)?|kippendij(en|filet|filets)?|kipdijen)$/i, n: "Kipfilet", base: "g", per: { kg: 1000, st: 150, stuks: 150 }, life: 3, freeze: true, packs: [[1000, "Kipfilet 1 kg"], [500, "Kipfilet 500 g"], [300, "Kipfilet 300 g"]] },
+  { k: "gehakt", re: /gehakt/i, n: "Rundergehakt mager", base: "g", per: { kg: 1000 }, life: 2, freeze: true, packs: [[1000, "Rundergehakt 1 kg"], [500, "Rundergehakt 500 g"], [300, "Rundergehakt 300 g"]] },
+  { k: "zalm", re: /zalm/i, n: "Zalmfilet", base: "g", per: { st: 125, stuks: 125 }, life: 2, freeze: true, packs: [[500, "Zalmfilet 4 stuks"], [250, "Zalmfilet 2 stuks"]] },
   { k: "rijst", re: /(zilvervlies|basmati|pandan|witte |volkoren )?rijst$/i, n: "Zilvervliesrijst", base: "g", per: { kg: 1000 }, packs: [[1000, "Zilvervliesrijst 1 kg"], [500, "Zilvervliesrijst 500 g"]] },
   { k: "pasta", re: /^(volkoren )?(spaghetti|penne|fusilli|macaroni|tagliatelle|pasta|farfalle|rigatoni)$/i, n: "Volkoren pasta", base: "g", per: { kg: 1000 }, packs: [[500, "Volkoren pasta 500 g"]] },
-  { k: "paprika", re: /^(rode |gele |groene )?paprika'?s?$/i, n: "Paprika's", base: "st", per: { g: 1 / 160 }, packs: [[3, "Paprika's 3 stuks"], [1, "Paprika (los)"]] },
+  { k: "paprika", re: /^(rode |gele |groene )?paprika'?s?$/i, n: "Paprika's", base: "st", per: { g: 1 / 160 }, life: 7, packs: [[3, "Paprika's 3 stuks"], [1, "Paprika (los)"]] },
   { k: "wortel", re: /^(winter)?(wortel|wortels|peen|penen|waspeen)$/i, n: "Winterpeen", base: "g", per: { st: 150, kg: 1000 }, packs: [[1000, "Winterpeen 1 kg"], [500, "Winterpeen 500 g"]] },
-  { k: "broc", re: /broccoli/i, n: "Broccoli", base: "g", per: { st: 500, kg: 1000 }, packs: [[500, "Broccoli (1 stuk)"]] },
-  { k: "courg", re: /courgette/i, n: "Courgette", base: "st", per: { g: 1 / 300 }, packs: [[1, "Courgette"]] },
+  { k: "broc", re: /broccoli/i, n: "Broccoli", base: "g", per: { st: 500, kg: 1000 }, life: 5, packs: [[500, "Broccoli (1 stuk)"]] },
+  { k: "courg", re: /courgette/i, n: "Courgette", base: "st", per: { g: 1 / 300 }, life: 6, packs: [[1, "Courgette"]] },
   { k: "prei", re: /^prei$/i, n: "Prei", base: "st", per: { g: 1 / 250, stengel: 1, stengels: 1 }, packs: [[3, "Prei 3 stuks"], [1, "Prei (los)"]] },
   { k: "citroen", re: /^citroen(en)?$/i, n: "Citroenen", base: "st", per: {}, packs: [[3, "Citroenen 3 stuks"], [1, "Citroen (los)"]] },
   { k: "kokos", re: /kokosmelk/i, n: "Kokosmelk light", base: "ml", per: { l: 1000, blik: 400, el: 15 }, packs: [[400, "Kokosmelk 400 ml"]] },
-  { k: "room", re: /(kook|slag)?room$/i, n: "Kookroom light", base: "ml", per: { l: 1000, el: 15 }, packs: [[250, "Kookroom light 250 ml"]] },
+  { k: "room", re: /(kook|slag)?room$/i, n: "Kookroom light", base: "ml", per: { l: 1000, el: 15 }, life: 4, packs: [[250, "Kookroom light 250 ml"]] },
   { k: "passata", re: /passata|tomatenpassata/i, n: "Passata", base: "g", per: { ml: 1, kg: 1000 }, packs: [[500, "Passata 500 g"]] },
   { k: "tblik", re: /(tomatenblokjes|polpa|gepelde tomaten|tomaten in blik)/i, n: "Tomatenblokjes", base: "g", per: { blik: 400, kg: 1000 }, packs: [[400, "Tomatenblokjes 400 g"]] },
   { k: "kaas", re: /geraspte (kaas|belegen kaas|oude kaas)|^(geraspte )?(mozzarella|parmezaanse kaas|parmigiano reggiano)$/i, n: "Geraspte kaas 30+", base: "g", per: { kg: 1000 }, packs: [[175, "Geraspte kaas 175 g"]] },
-  { k: "ei", re: /^(ei|eieren|middelgrote eieren|grote eieren)$/i, n: "Eieren", base: "st", per: {}, packs: [[10, "Eieren 10 stuks"], [6, "Eieren 6 stuks"]] },
+  { k: "ei", re: /^(ei|eieren|middelgrote eieren|grote eieren|ei \(alleen (het )?eiwit\)|eiwit van een ei)$/i, n: "Eieren", base: "st", per: {}, life: 21, packs: [[10, "Eieren 10 stuks"], [6, "Eieren 6 stuks"]] },
   { k: "wrap", re: /wraps?|tortilla'?s?$/i, n: "Volkoren wraps", base: "st", per: {}, packs: [[8, "Volkoren wraps 8 stuks"]] },
   { k: "melk", re: /^(halfvolle |volle )?melk$/i, n: "Halfvolle melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Halfvolle melk 1 L"]] },
 ];
-const PROD_CANON = { ei: "ei", wrap: "wrap" };
+const PROD_CANON = { ei: "ei", wrap: "wrap", kwark: "kwark", hut: "hut", tomaat: "cherry", komk: "komk", banaan: "banaan", appel: "appel", haver: "haver", fruit: "rfruit", noten: "noten", kip: ["gkip", 10] };
+const pcan = (pk) => { const v = PROD_CANON[pk]; return v ? (Array.isArray(v) ? { k: v[0], f: v[1] } : { k: v, f: 1 }) : null; };
 function canonOf(name, q, unit) {
   const nm = String(name || "").toLowerCase().trim(); const g = CANON.find((c) => c.re.test(nm)); if (!g) return null;
   const u = String(unit || "").toLowerCase().trim().replace(/\.$/, ""); let amt = Number(q);
@@ -974,10 +1008,80 @@ function canonOf(name, q, unit) {
   else return null; // unknown unit: keep separate
   return isFinite(amt) ? { g, amt } : null;
 }
-// pick the packs with least waste, then fewest packs
-function packFor(g, need) {
+/* ================= Zuinig plannen =================
+   Ingredients are grouped through CANON (with shelf life). The week planner prefers combinations that share ingredients,
+   so one big pack covers several meals while it is still fresh; the shopping summary says what is left over and where it fits. */
+function ingGroups(r, f) { // recipe (BD format) -> Map(groupKey -> amount in base unit)
+  const m = new Map(); (r.ing || []).forEach(([n, q, u]) => { if (q == null) return; const c = canonOf(n, q * f, BD_U[u] || u); if (c && c.g) m.set(c.g.k, (m.get(c.g.k) || 0) + c.amt); else if (!/^(water|stevia|peper|zout)$/i.test(n)) m.set("~" + n.toLowerCase(), (m.get("~" + n.toLowerCase()) || 0) + 1); });
+  return m;
+}
+const gByK = (k) => CANON.find((g) => g.k === k);
+function basketCost(need) { // lower = fewer things to buy and less thrown away
+  let c = 0; need.forEach((amt, k) => { if (k[0] === "~") { c += /kruiden|poeder|kaneel|honing|bakpoeder|mosterd|saus|olie|zaad|pitten|aroma/.test(k) ? 0.25 : 1; return; }
+    const g = gByK(k); if (!g) { c += 1; return; } if (g.pantry) { c += 0.35; return; }
+    const packs = packFor(g, amt); const tot = packs.reduce((a, p) => a + ((g.packs.find((s) => s[1] === p.label) || [0])[0]) * p.n, 0); const waste = Math.max(0, tot - amt);
+    c += 0.6 + 0.4 * packs.reduce((a, p) => a + p.n, 0) + 1.4 * (tot ? waste / tot : 0); });
+  return c;
+}
+function addNeed(a, b, times = 1) { b.forEach((v, k) => a.set(k, (a.get(k) || 0) + v * times)); return a; }
+// Best week of breakfasts, lunches and snacks for someone on Broodje Dunner: two breakfasts, a lean and a richer lunch, two snacks,
+// chosen together with the dinners so they share as many ingredients (and packs) as possible.
+const bdPlanCache = new Map();
+function bdWeekPlan(key, person) {
+  if (!S.bd) return null; const days = daysOf(key);
+  const sig = [key, person, (S.bd.v || 1), WEEK.map((k) => (days[k] && !days[k].dinnerOff && days[k].recipeId) || "-").join(","), WEEK.map((k) => (atOffice(person, k) ? 1 : 0)).join("")].join("|");
+  if (bdPlanCache.has(sig)) return bdPlanCache.get(sig);
+  const base = new Map(); WEEK.forEach((k) => { const d = days[k]; const r = d && !d.dinnerOff && BDI[d.recipeId]; if (r) addNeed(base, ingGroups(r, PERS() / (r.n || 2))); });
+  const anyOffice = WEEK.some((k) => atOffice(person, k));
+  const B = bdList("ontbijt").filter((x) => x.fat === "mager" && (!anyOffice || x.go || x.bd.min <= 5));
+  const LA = bdList("lunch").filter((x) => !anyOffice || x.go); const LM = LA.filter((x) => x.fat === "mager"), LV = LA.filter((x) => x.fat !== "mager");
+  const SN = (S.bd.snacks || []).filter((x) => x.fat === "mager").map(bdMeal);
+  const per = (x) => ingGroups(x.bd || x, 1 / ((x.bd || x).n || 1));
+  const G = new Map(); B.concat(LA, SN).forEach((x) => G.set(x.id, per(x)));
+  const rot = seeded(key + person); let best = null;
+  for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) for (const lm of LM) for (const lv of LV) {
+    const n = new Map(base); addNeed(n, G.get(B[i].id), 4); addNeed(n, G.get(B[j].id), 3); addNeed(n, G.get(lm.id), 4); addNeed(n, G.get(lv.id), 3);
+    const c = basketCost(n) + ((i + j + LM.indexOf(lm) + rot) % 7) * 0.01; // tiny tie-breaker so weeks differ
+    if (!best || c < best.c) best = { c, b: [B[i], B[j]], l: [lm, lv], need: n };
+  }
+  if (!best) return null;
+  let sb = null; for (let i = 0; i < SN.length; i++) for (let j = i + 1; j < SN.length; j++) { const n = addNeed(addNeed(new Map(best.need), G.get(SN[i].id), 7), G.get(SN[j].id), 7); const c = basketCost(n) + ((i + j + rot) % 5) * 0.01; if (!sb || c < sb.c) sb = { c, s: [SN[i], SN[j]] }; }
+  const plan = { b: best.b, l: best.l, s: sb ? sb.s : SN.slice(0, 2) };
+  bdPlanCache.set(sig, plan); if (bdPlanCache.size > 40) bdPlanCache.delete(bdPlanCache.keys().next().value);
+  return plan;
+}
+// Which ingredient groups does an option share with what is already planned this week?
+function weekGroups(key, skipSlot, person) {
+  const s = new Set(); const days = daysOf(key);
+  WEEK.forEach((k) => { const d = days[k]; const r = d && !d.dinnerOff && BDI[d.recipeId]; if (r) ingGroups(r, 1).forEach((v, g) => g[0] !== "~" && s.add(g));
+    ["ontbijt", "lunch", "snack1", "snack2"].forEach((sl) => { if (sl === skipSlot) return; SLOTS.forEach((p) => { const it = planMeal(key, k, sl, p).item; if (!it) return; if (it.bd) ingGroups(it.bd, 1).forEach((v, g) => g[0] !== "~" && s.add(g)); else Object.keys(it.ing || {}).forEach((pk) => { const c = pcan(pk); if (c) s.add(c.k); }); }); }); });
+  return s;
+}
+function sharedWith(opt, groups) { const out = []; const m = opt.bd ? ingGroups(opt.bd, 1) : new Map(Object.keys(opt.ing || {}).map((pk) => { const c = pcan(pk); return c ? [c.k, 1] : null; }).filter(Boolean));
+  m.forEach((v, k) => { if (k[0] !== "~" && groups.has(k)) { const g = gByK(k); if (g && !g.pantry) out.push(g.n.split(" ")[0].replace(/^Magere$/, "Kwark").replace(/^Verse$/, "Spinazie")); } }); return [...new Set(out)]; }
+function packAdvice(x, packs) {
+  const g = x.g, out = []; const tot = packs.reduce((a, p) => a + ((g.packs.find((s) => s[1] === p.label) || [0])[0]) * p.n, 0);
+  if (x.from.size >= 3) out.push({ kind: "good", t: `♻️ ${packs.reduce((a, p) => a + p.n, 0) === 1 ? "1 verpakking" : "Deze verpakkingen"} voor ${x.from.size} maaltijden` });
+  const idx = [...(x.days || [])].map((d) => WEEK.indexOf(d)).filter((i) => i >= 0); const last = idx.length ? Math.max(...idx) : 6;
+  const late = idx.filter((i) => i + 1 > g.life).length;
+  if (g.life && !g.pantry && last + 1 > g.life && late / Math.max(1, idx.length) >= 0.25) {
+    const until = DAYNAME[WEEK[Math.min(6, g.life - 1)]].toLowerCase();
+    out.push({ kind: "warn", t: g.freeze ? `❄️ Vers tot ±${until}: vries wat je later in de week gebruikt meteen in` : `⏳ Vers tot ±${until}; je gebruikt het t/m ${DAYNAME[WEEK[last]].toLowerCase()}. Haal de rest halverwege de week${g.tip ? " of neem " + g.tip.split(" houden")[0] : ""}` });
+  }
+  const waste = tot - x.amt;
+  if (!g.pantry && g.life && g.life <= 10 && tot > 0 && waste / tot >= 0.3 && waste > (g.base === "st" ? 0.9 : g.base === "teen" ? 99 : 40)) {
+    const used = [...x.from.keys()].join(" ");
+    const fits = ((S.bd && S.bd.recipes) || []).filter((r) => ["ontbijt", "lunch"].includes(r.slot) && !used.includes(shortTitle(r.t)) && ingGroups(r, 1).has(g.k)).slice(0, 2).map((r) => r.t);
+    out.push({ kind: "left", t: `Je houdt ±${fmtNeed(g, waste)} over${fits.length ? " · past in " + fits.join(" of ") : ""}` });
+  }
+  return out;
+}
+// pick the packs with least waste, then fewest packs (pantry goods: rather one big pack, it keeps)
+const packMemo = new Map();
+function packFor(g, need) { const mk = g.k + "|" + Math.round(need * 10); const hit = packMemo.get(mk); if (hit) return hit; const res = packFor0(g, need); if (packMemo.size > 5000) packMemo.clear(); packMemo.set(mk, res); return res; }
+function packFor0(g, need) {
   const sizes = g.packs; let best = null;
-  const tryCombo = (combo) => { const tot = combo.reduce((a, [sz, , n]) => a + sz * n, 0); if (tot < need * 0.95) return; const waste = tot - need, cnt = combo.reduce((a, x) => a + x[2], 0); const score = waste / Math.max(need, 1) + 0.25 * (cnt - 1); if (!best || score < best.score - 1e-9) best = { score, waste, cnt, combo }; };
+  const tryCombo = (combo) => { const tot = combo.reduce((a, [sz, , n]) => a + sz * n, 0); if (tot < need * 0.95) return; const waste = tot - need, cnt = combo.reduce((a, x) => a + x[2], 0); const ww = g.pantry ? 0.15 : g.life && g.life <= 4 ? 1.2 : 0.8; const score = ww * waste / Math.max(need, 1) + 0.25 * (cnt - 1); if (!best || score < best.score - 1e-9) best = { score, waste, cnt, combo }; };
   for (let a = 0; a <= 6; a++) for (let b = 0; b <= (sizes[1] ? 6 : 0); b++) for (let c = 0; c <= (sizes[2] ? 6 : 0); c++) { const combo = [[sizes[0][0], sizes[0][1], a]].concat(sizes[1] ? [[sizes[1][0], sizes[1][1], b]] : [], sizes[2] ? [[sizes[2][0], sizes[2][1], c]] : []).filter((x) => x[2] > 0); if (combo.length) tryCombo(combo); }
   return best ? best.combo.map(([, label, n]) => ({ label, n })) : [{ label: g.n, n: 1 }];
 }
@@ -992,10 +1096,10 @@ async function shopReview(key, off, onDone) {
   const cards = [];
   res.forEach((r, i) => { if (r.status !== "fulfilled") return; const k = dins[i]; const rc = r.value; const f = (PERS() + (plan.extra[k] || 0)) / (rc.servings || 4);
     cards.push({ kind: "recipe", title: rc.title, sub: `${DAYNAME[k]} · ${PERS() + (plan.extra[k] || 0)} porties`, image: rc.image || days[k].image,
-      items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null, src: `${k} ${shortTitle(rc.title)}` })) }); });
+      items: (rc.ingredients || []).filter((x) => x.name && !/^(kraanwater|water)$/i.test(x.name)).map((x) => ({ name: plainName(x.name), q: x.quantity != null ? scaleQ(x.quantity, x.unit, f) : null, unit: x.unit || "", state: PANTRY_ING.test(x.name) ? "have" : "buy", prod: null, src: `${k} ${shortTitle(rc.title)}`, day: k })) }); });
   cards.push({ kind: "basis", title: "Ontbijt, lunch en tussendoor", sub: "Uit jullie weekplan, in hele verpakkingen", emoji: "🥣", items: plan.basics.filter((b) => !b.stock && !b.bakker).map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, pk: b.p, need: b.need, src: "ontbijt/lunch" })) });
   if (plan.bd && plan.bd.length) cards.push({ kind: "bd", title: "Broodje Dunner", sub: `Ontbijt, lunch en tussendoor van ${SLOTS.filter(bdOn).map(nameOf).join(" en ")}`, emoji: "📗",
-    items: plan.bd.map((b) => ({ name: /volkoren boterham/i.test(b.name) && b.q ? `${b.name} (${fmtQ(b.q)} sneetjes extra)` : b.name, q: b.q, unit: b.unit, bakker: /volkoren boterham|volkoren bol|^brood/i.test(b.name) || undefined, state: /kaneel|kruiden|stevia|bakpoeder|aroma|poeder|nootmuskaat|mosterd|sojasaus|honing|bouillon/i.test(b.name) ? "have" : "buy", prod: null, src: b.src, raw: b.name })) });
+    items: plan.bd.map((b) => ({ name: /volkoren boterham/i.test(b.name) && b.q ? `${b.name} (${fmtQ(b.q)} sneetjes extra)` : b.name, q: b.q, unit: b.unit, bakker: /volkoren boterham|volkoren bol|^brood/i.test(b.name) || undefined, state: /kaneel|kruiden|stevia|bakpoeder|aroma|poeder|nootmuskaat|mosterd|sojasaus|honing|bouillon/i.test(b.name) ? "have" : "buy", prod: null, src: b.src, raw: b.name, days: b.days })) });
   const bk = plan.basics.filter((b) => b.bakker); if (bk.length) cards.push({ kind: "bakker", title: "Bij de bakker", sub: "Niet via AH · komt apart op je lijst", emoji: "🥖", items: bk.map((b) => ({ name: b.t, q: null, unit: "", state: "buy", prod: null, raw: b.q, bakker: true })) });
   cards.push({ kind: "stock", title: "Voorraadkast", sub: "Alleen aanzetten wat op is", emoji: "🗄", items: plan.basics.filter((b) => b.stock).map((b) => ({ name: b.t, q: null, unit: "", state: "have", prod: null, raw: b.q, pk: b.p, need: b.need })).concat(PANTRY.map((t) => ({ name: t, q: null, unit: "", state: "have", prod: null }))) });
   let i = 0;
@@ -1030,17 +1134,17 @@ async function shopReview(key, off, onDone) {
     cards.forEach((c) => c.items.forEach((it) => { if (it.state !== "buy") return;
       if (it.bakker) { loose.set("bk" + it.name, { t: "🥖 Bakker: " + it.name, q: it.raw || it.name, n: 1, from: [], bakker: true }); return; }
       if (it.prod) { const k = "p" + it.prod.id; const x = loose.get(k) || { t: `${it.prod.title} ${it.prod.size || ""}`.trim(), q: it.name, prod: it.prod, n: 0, from: [] }; x.n++; if (it.src) x.from.push([it.src, 0]); loose.set(k, x); return; }
-      let cg = it.pk && PROD_CANON[it.pk] ? { g: CANON.find((g) => g.k === PROD_CANON[it.pk]), amt: it.need } : canonOf(it.name, it.q, it.unit);
-      if (cg && cg.g) { const x = groups.get(cg.g.k) || { g: cg.g, amt: 0, from: new Map() }; x.amt += cg.amt; const sk = it.src || it.name; x.from.set(sk, (x.from.get(sk) || 0) + cg.amt); groups.set(cg.g.k, x); return; }
+      const pc = it.pk && pcan(it.pk); let cg = pc ? { g: CANON.find((g) => g.k === pc.k), amt: (it.need || 0) * pc.f } : canonOf(it.name, it.q, it.unit);
+      if (cg && cg.g) { const x = groups.get(cg.g.k) || { g: cg.g, amt: 0, from: new Map(), days: new Set() }; x.amt += cg.amt; const sk = it.src || it.name; x.from.set(sk, (x.from.get(sk) || 0) + cg.amt); (it.days || (it.day ? [it.day] : WEEK)).forEach((d) => x.days.add(d)); groups.set(cg.g.k, x); return; }
       const k = it.name.toLowerCase() + "|" + it.unit; const x = loose.get(k) || { t: it.name, unit: it.unit, q: 0, raw: it.raw || it.name, n: 0, from: [] }; x.q += Number(it.q) || 0; x.n++; if (it.src) x.from.push([it.src, Number(it.q) || 0]); loose.set(k, x); }));
     const out = [];
-    groups.forEach((x) => { const packs = packFor(x.g, x.amt); packs.forEach((pk, j) => out.push({ on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig` : "", forWhat: j === 0 ? forText([...x.from].map(([sk, a]) => [sk, x.from.size > 1 ? fmtNeed(x.g, a) : ""])) : "", prod: null })); });
+    groups.forEach((x) => { const packs = packFor(x.g, x.amt); const adv = packAdvice(x, packs); packs.forEach((pk, j) => out.push({ on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig` : "", advice: j === 0 ? adv : null, forWhat: j === 0 ? forText([...x.from].map(([sk, a]) => [sk, x.from.size > 1 ? fmtNeed(x.g, a) : ""])) : "", prod: null })); });
     loose.forEach((x) => out.push(x.prod ? { on: true, t: x.t + (x.n > 1 ? ` × ${x.n}` : ""), q: x.q, prod: x.prod, forWhat0: forText(x.from) } : { on: true, t: x.bakker ? x.t : x.q ? `${x.t} (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : x.t, q: x.bakker ? x.q : x.raw, merged: x.bakker ? "niet via AH" : "", forWhat: x.bakker ? "" : forText(x.from.map(([sk, q]) => [sk, x.from.length > 1 && q ? `${fmtQ(q)} ${x.unit}`.trim() : ""])), prod: null, bakker: !!x.bakker }));
     return out.sort((a, b) => (b.merged ? 1 : 0) - (a.merged ? 1 : 0) || a.t.localeCompare(b.t, "nl")); };
   const summary = () => { if (!lines) lines = buildLines(); const n = lines.filter((l) => l.on).length;
     $("#sheetBody").innerHTML = `<div class="rdots">${cards.map(() => '<i class="on"></i>').join("")}<i class="on"></i></div>
       <h2>Samengevoegd</h2><p class="small mute">Zelfde soort product uit verschillende recepten is samengevoegd tot hele verpakkingen. Tik op een regel om een ander product te kiezen.</p>
-      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}` : l.t)}</b>${l.merged || l.forWhat ? `<small>${esc([l.merged, l.forWhat].filter(Boolean).join(" · "))}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}${l.prod && l.forWhat0 ? `<small>${esc(l.forWhat0)}</small>` : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
+      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}` : l.t)}</b>${l.merged || l.forWhat ? `<small>${esc([l.merged, l.forWhat].filter(Boolean).join(" · "))}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}${l.prod && l.forWhat0 ? `<small>${esc(l.forWhat0)}</small>` : ""}${l.advice ? l.advice.map((a) => `<em class="sadv ${a.kind}">${esc(a.t)}</em>`).join("") : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
       <div class="grid2 wsbar"><button class="btn ghost" id="sPrev">Vorige</button><button class="btn" id="sDone">Zet ${n} op de lijst</button></div>`;
     const el = $("#sheetBody");
     el.querySelector(".slist").onclick = async (e) => { const t = e.target.closest("[data-on]"); if (t) { lines[+t.dataset.on].on = !lines[+t.dataset.on].on; summary(); return; }
@@ -1164,7 +1268,10 @@ async function varietyIdeas(k, n, exclude, block) {
 function pickMealsStep(slot, key, label, dots, next, back) {
   const daysN = 7; let oi = 0; let cnt = slot === "lunch" ? 3 : 4;
   const filled = { jeroen: [], partner: [] }; const hist = []; let who = anyBd() ? S.slot : "samen";
-  let opts = mealOptions(slot, who === "samen" ? null : who);
+  const wg0 = weekGroups(key, slot);
+  const reuse = (o) => { const g = new Set(wg0); SLOTS.forEach((p) => filled[p].forEach((id) => { const m = mealById(id); if (m && m.bd) ingGroups(m.bd, 1).forEach((v, k) => g.add(k)); })); return sharedWith(o, g); };
+  const sortOpts = (a) => { const sc = new Map(a.map((o, i) => [o.id, Math.min(3, reuse(o).length) * 1.2 + (o.fat === "mager" ? (slot === "ontbijt" ? 3 : 0.8) : 0) - i * 0.05])); return a.slice().sort((x, y) => sc.get(y.id) - sc.get(x.id)); };
+  let opts = sortOpts(mealOptions(slot, who === "samen" ? null : who));
   const ppl = () => (who === "samen" ? SLOTS.slice() : [who]);
   const left = () => Math.min(...ppl().map((p) => daysN - filled[p].length));
   const allFull = () => SLOTS.every((p) => filled[p].length >= daysN);
@@ -1173,13 +1280,13 @@ function pickMealsStep(slot, key, label, dots, next, back) {
     el.innerHTML = `${dots}<h2>${slot === "ontbijt" ? "Ontbijt" : "Lunch"} ${label}</h2>
       <div class="forsel">${[["samen", "Samen"], ...SLOTS.map((p) => [p, nameOf(p)])].map(([v, t]) => `<button class="${who === v ? "on" : ""}" data-who="${v}">${esc(t)}</button>`).join("")}</div>
       ${SLOTS.map((p) => `<div class="pfill${ppl().includes(p) ? "" : " dim"}"><b>${esc(nameOf(p).slice(0, 1))}</b><div class="fillbar"><i style="width:${(filled[p].length / daysN) * 100}%"></i></div><span class="tiny">${filled[p].length}/7 · ${esc(sum(p))}</span></div>`).join("")}
-      ${L > 0 && o ? `<div class="tcard mcard" id="tcard"><div class="tph">${o.e || "🍽"}</div><div class="tcb"><span class="tcat">${o.fat ? `<i class="fat ${o.fat}">${fatLabel(o.fat)}</i> ` : ""}${o.prep === "0 min" ? "geen bereiding" : o.prep}${o.go ? " · mee te nemen" : ""}${/boterham|brood/i.test(o.t) ? " · bakkersbrood" : ""}${o.book ? " · e-book " + o.book : ""}</span><h3>${esc(o.t)}</h3><span class="tiny">${o.p} g eiwit · ${o.k} kcal</span>${o.how ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.how)}</p>` : o.bd && o.bd.ing ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.bd.ing.filter((i) => i[1] != null).map((i) => i[0]).slice(0, 6).join(" · "))}</p>` : ""}</div><div class="tstamp yes">JA</div><div class="tstamp no">NEE</div></div>
+      ${L > 0 && o ? `<div class="tcard mcard" id="tcard"><div class="tph">${o.e || "🍽"}</div><div class="tcb"><span class="tcat">${o.fat ? `<i class="fat ${o.fat}">${fatLabel(o.fat)}</i> ` : ""}${o.prep === "0 min" ? "geen bereiding" : o.prep}${o.go ? " · mee te nemen" : ""}${/boterham|brood/i.test(o.t) ? " · bakkersbrood" : ""}${o.book ? " · e-book " + o.book : ""}</span><h3>${esc(o.t)}</h3><span class="tiny">${o.p} g eiwit · ${o.k} kcal</span>${o.how ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.how)}</p>` : o.bd && o.bd.ing ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.bd.ing.filter((i) => i[1] != null).map((i) => i[0]).slice(0, 6).join(" · "))}</p>` : ""}${(() => { const r = reuse(o); return r.length ? `<p class="reuse">♻️ Deelt ${esc(r.slice(0, 3).join(", ").toLowerCase())} met de rest van je week</p>` : ""; })()}</div><div class="tstamp yes">JA</div><div class="tstamp no">NEE</div></div>
       <div class="daysel"><span>Hoeveel dagen${who === "samen" ? " samen" : " voor " + esc(nameOf(who))}?</span><div class="stepper"><button type="button" id="cMin">−</button><b class="num" id="cN">${Math.min(cnt, L)}</b><button type="button" id="cPlus">+</button></div></div>
-      <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Nee">✕</button><button class="tb yes" id="tYes" aria-label="Ja">✓</button></div>`
+      <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Nee">✕</button><button class="tb yes" id="tYes" aria-label="Ja">✓</button></div>${ppl().some(bdOn) ? `<button class="link small smartfill" id="pSmart">♻️ Slim vullen: zo min mogelijk boodschappen</button>` : ""}`
       : L > 0 ? `<div class="card flat small">Alle ideeën gezien. <button class="link small" id="tAgain">Opnieuw bekijken</button></div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`
       : `<div class="card flat" style="text-align:center"><div style="font-size:34px">✅</div><b>${allFull() ? "Week gevuld" : esc(ppl().map(nameOf).join(" en ")) + " zit vol"}</b>${allFull() ? "" : `<p class="small mute">Tik hierboven op ${esc(SLOTS.filter((p) => filled[p].length < daysN).map(nameOf).join(" of "))} om verder te kiezen.</p>`}</div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`}
       <div class="grid2 wsbar"><button class="btn ghost" id="pBack">Terug</button><button class="btn" id="pNext">${!allFull() && (filled.jeroen.length || filled.partner.length) ? "Rest: houd voorstel" : "Volgende"}</button></div>`;
-    el.querySelector(".forsel").onclick = (e) => { const b = e.target.closest("[data-who]"); if (b && b.dataset.who !== who) { who = b.dataset.who; opts = mealOptions(slot, who === "samen" ? null : who); oi = 0; paint(); } };
+    el.querySelector(".forsel").onclick = (e) => { const b = e.target.closest("[data-who]"); if (b && b.dataset.who !== who) { who = b.dataset.who; opts = sortOpts(mealOptions(slot, who === "samen" ? null : who)); oi = 0; paint(); } };
     const n = () => Math.min(cnt, left());
     const cm = $("#cMin"); if (cm) { cm.onclick = () => { cnt = Math.max(1, n() - 1); $("#cN").textContent = n(); }; $("#cPlus").onclick = () => { cnt = Math.min(left(), n() + 1); $("#cN").textContent = n(); }; }
     const go = (yes) => { const c = $("#tcard"); if (c) { c.style.transition = "transform .25s, opacity .25s"; c.style.transform = `translateX(${yes ? 120 : -120}%) rotate(${yes ? 12 : -12}deg)`; c.style.opacity = 0; }
@@ -1190,6 +1297,10 @@ function pickMealsStep(slot, key, label, dots, next, back) {
       c.addEventListener("touchmove", (e) => { if (x0 == null) return; dx = e.touches[0].clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; c.classList.toggle("lyes", dx > 40); c.classList.toggle("lno", dx < -40); }, { passive: true });
       c.addEventListener("touchend", () => { if (x0 == null) return; x0 = null; if (dx > 90) go(true); else if (dx < -90) go(false); else { c.style.transition = "transform .2s"; c.style.transform = ""; c.classList.remove("lyes", "lno"); } dx = 0; }, { passive: true }); }
     const ta = $("#tAgain"); if (ta) ta.onclick = () => { oi = 0; paint(); };
+    const sm = $("#pSmart"); if (sm) sm.onclick = () => { let added = 0; ppl().filter(bdOn).forEach((p) => { const wp = bdWeekPlan(key, p); if (!wp) return; let n = 0;
+        while (filled[p].length < daysN) { const j = filled[p].length; filled[p].push((slot === "ontbijt" ? (j < 4 ? wp.b[0] : wp.b[1]) : j % 2 ? wp.l[1] : wp.l[0]).id); n++; }
+        if (n) { hist.push({ oi, ps: [p], n }); added += n; } });
+      paint(); if (added) toast("Gekozen op gedeelde ingrediënten: minder verpakkingen, minder weggooien"); };
     $("#pBack").onclick = back;
     $("#pNext").onclick = () => {
       if (filled.jeroen.length || filled.partner.length) { const F = {}; SLOTS.forEach((p) => { F[p] = filled[p].slice(); });
@@ -1229,10 +1340,10 @@ function planWeekFlow(step = 1, key0) {
       const near = others.filter((c) => Math.abs(WEEK.indexOf(c.k) - idx) === 1).map((c) => c.cat); const cnt = {}; others.forEach((c) => (cnt[c.cat] = (cnt[c.cat] || 0) + 1));
       const block = new Set(near.concat(Object.keys(cnt).filter((c) => cnt[c] >= 2)));
       let more = await varietyIdeas(k, 4, [...seen].concat(others.map((c) => c.id)), block);
-      if (anyBd()) { const used = new Set(others.map((c) => String(c.id))); const pool = (S.bd.recipes || []).filter((r) => r.slot === "diner" && !seen.has(r.id) && !used.has(r.id) && !block.has(catOf(r.t)) && !avoidWords().some((w) => r.t.toLowerCase().includes(w))).sort(() => Math.random() - 0.5).slice(0, 2).map(bdIdea);
+      if (anyBd()) { const used = new Set(others.map((c) => String(c.id))); const pool = (S.bd.recipes || []).filter((r) => r.slot === "diner" && !seen.has(r.id) && !used.has(r.id) && !block.has(catOf(r.t)) && !avoidWords().some((w) => r.t.toLowerCase().includes(w))).map((r) => [r, sharedWith({ bd: r }, weekGroups(key)).length + Math.random()]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r]) => bdIdea(r));
         const mixd = []; while (more.length || pool.length) { if (pool.length) mixd.push(pool.shift()); if (more.length) mixd.push(more.shift()); if (more.length) mixd.push(more.shift()); } more = mixd; }
       more.forEach((r) => { seen.add(r.id); q.push(r); }); };
-    const card = (r, k) => `<div class="tcard" id="tcard">${r.image ? `<img src="${esc(r.image)}" alt="">` : `<div class="tph">🍽</div>`}<div class="tcb"><span class="tcat">${r.bd || BDI[r.id] ? `📗 Broodje Dunner · ${fatLabel(r.fat || (BDI[r.id] || {}).fat)} · ` : ""}${esc(catLabel(catOf(r.title)))}${r.current ? " · huidig voorstel" : ""}</span><h3>${esc(r.title)}</h3><span class="tiny">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></div><div class="tstamp yes">KIES</div><div class="tstamp no">VOLGENDE</div></div>`;
+    const card = (r, k) => `<div class="tcard" id="tcard">${r.image ? `<img src="${esc(r.image)}" alt="">` : `<div class="tph">🍽</div>`}<div class="tcb"><span class="tcat">${r.bd || BDI[r.id] ? `📗 Broodje Dunner · ${fatLabel(r.fat || (BDI[r.id] || {}).fat)}${(() => { const sh = sharedWith({ bd: BDI[r.id] }, weekGroups(key)); return sh.length ? " · ♻️ deelt " + sh.slice(0, 2).join(", ").toLowerCase() : ""; })()} · ` : ""}${esc(catLabel(catOf(r.title)))}${r.current ? " · huidig voorstel" : ""}</span><h3>${esc(r.title)}</h3><span class="tiny">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></div><div class="tstamp yes">KIES</div><div class="tstamp no">VOLGENDE</div></div>`;
     const strip = () => `<div class="tstrip">${WEEK.map((k, j) => { const x = daysOf(key)[k] || {}; return `<button class="tsd${j === di ? " on" : ""}${x.dinnerOff ? " off" : x.meal ? " has" : ""}" data-go="${j}"><span>${k}</span><i>${x.dinnerOff ? "🚪" : x.meal ? catIcon(catOf(x.meal)) : "·"}</i></button>`; }).join("")}</div>`;
     const paint = async () => { const k = WEEK[di]; const el = $("#sheetBody"); if (!el) return;
       el.innerHTML = `${dots}<h2>Avondeten ${label}</h2>${strip()}<p class="small" style="margin:10px 0 8px"><b style="text-transform:capitalize">${DAYNAME[k]}</b> · swipe naar rechts om te kiezen, naar links voor een ander idee.</p><div class="tdeck" id="tdeck"><div class="skeleton" style="height:340px;border-radius:22px"></div></div>
