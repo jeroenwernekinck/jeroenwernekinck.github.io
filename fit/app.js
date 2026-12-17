@@ -946,43 +946,43 @@ function plainName(n) {
    Per groep: basiseenheid, omrekening van receptheden, en AH-verpakkingen (bij benadering). */
 const CANON = [
   // Broodje Dunner and breakfast/lunch staples. life = days it stays fresh after shopping; pantry = keeps for weeks; freeze = can go in the freezer
-  { k: "kwark", re: /magere (franse )?kwark|^kwark$/i, n: "Magere Franse kwark", base: "g", per: { el: 15, kg: 1000 }, packs: [[1000, "Magere Franse kwark 1 kg (emmer)"], [500, "Magere Franse kwark 500 g"]], life: 8 },
-  { k: "grieks", re: /optimel griekse|griekse (stijl )?yoghurt/i, n: "Optimel Griekse stijl vanille", base: "g", per: { ml: 1 }, packs: [[500, "Optimel Griekse stijl vanille 500 g"]], life: 8 },
-  { k: "optimel", re: /^optimel( bosvruchten)?( yoghurt)?$|optimel bosvruchten/i, n: "Optimel bosvruchten", base: "ml", per: { g: 1, l: 1000 }, packs: [[1000, "Optimel bosvruchten 1 L"], [500, "Optimel bosvruchten 500 ml"]], life: 8 },
+  { k: "kwark", q: "magere franse kwark", re: /magere (franse )?kwark|^kwark$/i, n: "Magere Franse kwark", base: "g", per: { el: 15, kg: 1000 }, packs: [[1000, "Magere Franse kwark 1 kg (emmer)"], [500, "Magere Franse kwark 500 g"]], life: 8 },
+  { k: "grieks", q: "optimel griekse stijl vanille", re: /optimel griekse|griekse (stijl )?yoghurt/i, n: "Optimel Griekse stijl vanille", base: "g", per: { ml: 1 }, packs: [[500, "Optimel Griekse stijl vanille 500 g"]], life: 8 },
+  { k: "optimel", q: "optimel bosvruchten", re: /^optimel( bosvruchten)?( yoghurt)?$|optimel bosvruchten/i, n: "Optimel bosvruchten", base: "ml", per: { g: 1, l: 1000 }, packs: [[1000, "Optimel bosvruchten 1 L"], [500, "Optimel bosvruchten 500 ml"]], life: 8 },
   { k: "hut", re: /h[üu]ttenk[äa]se|cottage cheese/i, n: "Hüttenkäse", base: "g", per: { el: 15 }, packs: [[200, "Hüttenkäse 200 g"]], life: 6 },
   { k: "zspread", re: /zuivelspread/i, n: "Zuivelspread light", base: "g", per: { el: 15, tl: 5 }, packs: [[150, "Zuivelspread light 150 g"]], life: 10 },
   { k: "feta", re: /feta/i, n: "Feta light", base: "g", per: {}, packs: [[200, "Feta light 200 g"]], life: 6 },
   { k: "mozz", re: /mozzarella/i, n: "Mozzarella light", base: "g", per: {}, packs: [[125, "Mozzarella light 125 g"]], life: 4 },
   { k: "parm", re: /parmezaan|parmigiano/i, n: "Parmezaanse kaas", base: "g", per: { el: 6 }, packs: [[200, "Parmezaanse kaas (stuk) 200 g"], [100, "Parmezaanse kaas 100 g"]], life: 28 },
-  { k: "gkip", re: /gerookte kip/i, n: "Gerookte kipfilet", base: "g", per: { plak: 10, plakjes: 10, plakken: 10 }, packs: [[150, "Gerookte kipfilet 150 g"]], life: 5 },
-  { k: "spin", re: /^(verse )?spinazie$/i, n: "Verse spinazie", base: "g", per: { handje: 30 }, packs: [[400, "Verse spinazie 400 g"], [200, "Verse spinazie 200 g"]], life: 3 },
-  { k: "rucola", re: /rucola|sla ?melange|slamelange/i, n: "Rucola / slamelange", base: "g", per: { handje: 20 }, packs: [[150, "Rucola 150 g"], [75, "Rucola 75 g"]], life: 4 },
+  { k: "gkip", q: "gerookte kipfilet", re: /gerookte kip/i, n: "Gerookte kipfilet", base: "g", per: { plak: 10, plakjes: 10, plakken: 10 }, packs: [[150, "Gerookte kipfilet 150 g"]], life: 5 },
+  { k: "spin", q: "verse spinazie", re: /^(verse )?spinazie$/i, n: "Verse spinazie", base: "g", per: { handje: 30 }, packs: [[400, "Verse spinazie 400 g"], [200, "Verse spinazie 200 g"]], life: 3 },
+  { k: "rucola", q: "rucola", re: /rucola|sla ?melange|slamelange/i, n: "Rucola / slamelange", base: "g", per: { handje: 20 }, packs: [[150, "Rucola 150 g"], [75, "Rucola 75 g"]], life: 4 },
   { k: "ijsberg", re: /ijsbergsla/i, n: "IJsbergsla", base: "st", per: { handje: 1 / 8 }, packs: [[1, "IJsbergsla (krop)"]], life: 6 },
   { k: "komk", re: /^komkommer$/i, n: "Komkommer", base: "st", per: { plakjes: 1 / 30, plakken: 1 / 30, plak: 1 / 30 }, packs: [[1, "Komkommer"]], life: 6 },
-  { k: "cherry", re: /cherry ?toma(at|ten)|cherrytomaatjes/i, n: "Cherrytomaatjes", base: "g", per: { st: 12, stuks: 12, "": 12, bakje: 250 }, packs: [[250, "Cherrytomaatjes 250 g"]], life: 7 },
-  { k: "tomaat", re: /^(tros)?tomaat$|^(tros)?tomaten$/i, n: "Trostomaten", base: "st", per: { plakjes: 1 / 6, plakken: 1 / 6, plak: 1 / 6, g: 1 / 100 }, packs: [[5, "Trostomaten 500 g"], [1, "Tomaat (los)"]], life: 7 },
+  { k: "cherry", q: "cherrytomaten", re: /cherry ?toma(at|ten)|cherrytomaatjes/i, n: "Cherrytomaatjes", base: "g", per: { st: 12, stuks: 12, "": 12, bakje: 250 }, packs: [[250, "Cherrytomaatjes 250 g"]], life: 7 },
+  { k: "tomaat", q: "trostomaten", re: /^(tros)?tomaat$|^(tros)?tomaten$/i, n: "Trostomaten", base: "st", per: { plakjes: 1 / 6, plakken: 1 / 6, plak: 1 / 6, g: 1 / 100 }, packs: [[5, "Trostomaten 500 g"], [1, "Tomaat (los)"]], life: 7 },
   { k: "champ", re: /champignon/i, n: "Champignons", base: "g", per: {}, packs: [[400, "Champignons 400 g"], [250, "Champignons 250 g"]], life: 4 },
   { k: "bessen", re: /^blauwe bessen$/i, n: "Blauwe bessen", base: "g", per: { handje: 40 }, packs: [[300, "Blauwe bessen 300 g"], [125, "Blauwe bessen 125 g"]], life: 5, tip: "bevroren blauwe bessen houden weken" },
-  { k: "baard", re: /bevroren aardbeien|diepvries aardbeien/i, n: "Diepvries aardbeien", base: "g", per: { st: 15, stuks: 15 }, packs: [[450, "Diepvries aardbeien 450 g"]], pantry: true },
-  { k: "rfruit", re: /bevroren (rood ?fruit|frambozen|kersen)|diepvries rood fruit/i, n: "Diepvries rood fruit", base: "g", per: {}, packs: [[750, "Diepvries rood fruit 750 g"], [300, "Diepvries rood fruit 300 g"]], pantry: true },
+  { k: "baard", q: "diepvries aardbeien", re: /bevroren aardbeien|diepvries aardbeien/i, n: "Diepvries aardbeien", base: "g", per: { st: 15, stuks: 15 }, packs: [[450, "Diepvries aardbeien 450 g"]], pantry: true },
+  { k: "rfruit", q: "diepvries rood fruit", re: /bevroren (rood ?fruit|frambozen|kersen)|diepvries rood fruit/i, n: "Diepvries rood fruit", base: "g", per: {}, packs: [[750, "Diepvries rood fruit 750 g"], [300, "Diepvries rood fruit 300 g"]], pantry: true },
   { k: "banaan", re: /^banaan$|^bananen$/i, n: "Bananen", base: "st", per: { g: 1 / 120 }, packs: [[5, "Bananen (tros)"], [1, "Banaan (los)"]], life: 6 },
-  { k: "avo", re: /avocado/i, n: "Avocado's", base: "st", per: { g: 1 / 170 }, packs: [[2, "Avocado's 2 stuks"], [1, "Avocado (los)"]], life: 4 },
+  { k: "avo", q: "avocado", re: /avocado/i, n: "Avocado's", base: "st", per: { g: 1 / 170 }, packs: [[2, "Avocado's 2 stuks"], [1, "Avocado (los)"]], life: 4 },
   { k: "appel", re: /^appel(s)?$/i, n: "Appels", base: "st", per: { g: 1 / 150 }, packs: [[6, "Appels 1 kg"], [1, "Appel (los)"]], life: 14 },
-  { k: "mmelk", re: /^magere melk$/i, n: "Magere melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Magere melk 1 L"]], life: 7 },
-  { k: "haver", re: /havervlokken|havermout/i, n: "Grof volkoren havervlokken", base: "g", per: { el: 10, kg: 1000 }, packs: [[500, "Grof volkoren havervlokken 500 g"]], pantry: true },
+  { k: "mmelk", q: "magere melk", re: /^magere melk$/i, n: "Magere melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Magere melk 1 L"]], life: 7 },
+  { k: "haver", q: "havervlokken", re: /havervlokken|havermout/i, n: "Grof volkoren havervlokken", base: "g", per: { el: 10, kg: 1000 }, packs: [[500, "Grof volkoren havervlokken 500 g"]], pantry: true },
   { k: "cornfl", re: /cornflakes/i, n: "Cornflakes", base: "g", per: { handje: 10 }, packs: [[375, "Cornflakes 375 g"]], pantry: true },
   { k: "rozijn", re: /rozijnen/i, n: "Rozijnen", base: "g", per: {}, packs: [[250, "Rozijnen 250 g"]], pantry: true },
-  { k: "noten", re: /pecannoten|cashewnoten|pistache|onbehandelde noten|ongezouten noten/i, n: "Ongezouten noten", base: "g", per: { handje: 15 }, packs: [[200, "Ongezouten noten 200 g"]], pantry: true },
+  { k: "noten", q: "ongezouten notenmix", re: /pecannoten|cashewnoten|pistache|onbehandelde noten|ongezouten noten/i, n: "Ongezouten noten", base: "g", per: { handje: 15 }, packs: [[200, "Ongezouten noten 200 g"]], pantry: true },
   { k: "pita", re: /pita ?broodje|pitabroodjes/i, n: "Volkoren pitabroodjes", base: "st", per: {}, packs: [[6, "Volkoren pitabroodjes 6 stuks"]], life: 30, freeze: true },
-  { k: "ui", re: /^(gele |grote |middelgrote |kleine )?(ui|uien)$/i, n: "Uien", base: "st", per: { g: 1 / 150, kg: 1000 / 150 }, packs: [[7, "Uien 1 kg"], [3, "Uien 500 g"], [1, "Ui (los)"]] },
-  { k: "rui", re: /^rode (ui|uien)$/i, n: "Rode uien", base: "st", per: { g: 1 / 120 }, packs: [[4, "Rode uien 500 g"], [1, "Rode ui (los)"]] },
-  { k: "knof", re: /knoflook/i, n: "Knoflook", base: "teen", per: { st: 1, teentje: 1, teentjes: 1, teen: 1, tenen: 1, bol: 10 }, packs: [[10, "Knoflook (bol)"]] },
-  { k: "kip", re: /^(kip(dij)?(filet|filets|dijfilet|dijfilets)?(reepjes|blokjes|stukjes|stukken)?|kippendij(en|filet|filets)?|kipdijen)$/i, n: "Kipfilet", base: "g", per: { kg: 1000, st: 150, stuks: 150 }, life: 3, freeze: true, packs: [[1000, "Kipfilet 1 kg"], [500, "Kipfilet 500 g"], [300, "Kipfilet 300 g"]] },
-  { k: "gehakt", re: /gehakt/i, n: "Rundergehakt mager", base: "g", per: { kg: 1000 }, life: 2, freeze: true, packs: [[1000, "Rundergehakt 1 kg"], [500, "Rundergehakt 500 g"], [300, "Rundergehakt 300 g"]] },
+  { k: "ui", q: "uien", re: /^(gele |grote |middelgrote |kleine )?(ui|uien)$/i, n: "Uien", base: "st", per: { g: 1 / 150, kg: 1000 / 150 }, packs: [[7, "Uien 1 kg"], [3, "Uien 500 g"], [1, "Ui (los)"]] },
+  { k: "rui", q: "rode uien", re: /^rode (ui|uien)$/i, n: "Rode uien", base: "st", per: { g: 1 / 120 }, packs: [[4, "Rode uien 500 g"], [1, "Rode ui (los)"]] },
+  { k: "knof", q: "knoflook", re: /knoflook/i, n: "Knoflook", base: "teen", per: { st: 1, teentje: 1, teentjes: 1, teen: 1, tenen: 1, bol: 10 }, packs: [[10, "Knoflook (bol)"]] },
+  { k: "kip", q: "kipfilet", re: /^(kip(dij)?(filet|filets|dijfilet|dijfilets)?(reepjes|blokjes|stukjes|stukken)?|kippendij(en|filet|filets)?|kipdijen)$/i, n: "Kipfilet", base: "g", per: { kg: 1000, st: 150, stuks: 150 }, life: 3, freeze: true, packs: [[1000, "Kipfilet 1 kg"], [500, "Kipfilet 500 g"], [300, "Kipfilet 300 g"]] },
+  { k: "gehakt", q: "rundergehakt mager", re: /gehakt/i, n: "Rundergehakt mager", base: "g", per: { kg: 1000 }, life: 2, freeze: true, packs: [[1000, "Rundergehakt 1 kg"], [500, "Rundergehakt 500 g"], [300, "Rundergehakt 300 g"]] },
   { k: "zalm", re: /zalm/i, n: "Zalmfilet", base: "g", per: { st: 125, stuks: 125 }, life: 2, freeze: true, packs: [[500, "Zalmfilet 4 stuks"], [250, "Zalmfilet 2 stuks"]] },
-  { k: "rijst", re: /(zilvervlies|basmati|pandan|witte |volkoren )?rijst$/i, n: "Zilvervliesrijst", base: "g", per: { kg: 1000 }, packs: [[1000, "Zilvervliesrijst 1 kg"], [500, "Zilvervliesrijst 500 g"]] },
-  { k: "pasta", re: /^(volkoren )?(spaghetti|penne|fusilli|macaroni|tagliatelle|pasta|farfalle|rigatoni)$/i, n: "Volkoren pasta", base: "g", per: { kg: 1000 }, packs: [[500, "Volkoren pasta 500 g"]] },
-  { k: "paprika", re: /^(rode |gele |groene )?paprika'?s?$/i, n: "Paprika's", base: "st", per: { g: 1 / 160 }, life: 7, packs: [[3, "Paprika's 3 stuks"], [1, "Paprika (los)"]] },
+  { k: "rijst", q: "zilvervliesrijst", re: /(zilvervlies|basmati|pandan|witte |volkoren )?rijst$/i, n: "Zilvervliesrijst", base: "g", per: { kg: 1000 }, packs: [[1000, "Zilvervliesrijst 1 kg"], [500, "Zilvervliesrijst 500 g"]] },
+  { k: "pasta", q: "volkoren pasta", re: /^(volkoren )?(spaghetti|penne|fusilli|macaroni|tagliatelle|pasta|farfalle|rigatoni)$/i, n: "Volkoren pasta", base: "g", per: { kg: 1000 }, packs: [[500, "Volkoren pasta 500 g"]] },
+  { k: "paprika", q: "paprika", re: /^(rode |gele |groene )?paprika'?s?$/i, n: "Paprika's", base: "st", per: { g: 1 / 160 }, life: 7, packs: [[3, "Paprika's 3 stuks"], [1, "Paprika (los)"]] },
   { k: "wortel", re: /^(winter)?(wortel|wortels|peen|penen|waspeen)$/i, n: "Winterpeen", base: "g", per: { st: 150, kg: 1000 }, packs: [[1000, "Winterpeen 1 kg"], [500, "Winterpeen 500 g"]] },
   { k: "broc", re: /broccoli/i, n: "Broccoli", base: "g", per: { st: 500, kg: 1000 }, life: 5, packs: [[500, "Broccoli (1 stuk)"]] },
   { k: "courg", re: /courgette/i, n: "Courgette", base: "st", per: { g: 1 / 300 }, life: 6, packs: [[1, "Courgette"]] },
@@ -992,10 +992,10 @@ const CANON = [
   { k: "room", re: /(kook|slag)?room$/i, n: "Kookroom light", base: "ml", per: { l: 1000, el: 15 }, life: 4, packs: [[250, "Kookroom light 250 ml"]] },
   { k: "passata", re: /passata|tomatenpassata/i, n: "Passata", base: "g", per: { ml: 1, kg: 1000 }, packs: [[500, "Passata 500 g"]] },
   { k: "tblik", re: /(tomatenblokjes|polpa|gepelde tomaten|tomaten in blik)/i, n: "Tomatenblokjes", base: "g", per: { blik: 400, kg: 1000 }, packs: [[400, "Tomatenblokjes 400 g"]] },
-  { k: "kaas", re: /geraspte (kaas|belegen kaas|oude kaas)|^(geraspte )?(mozzarella|parmezaanse kaas|parmigiano reggiano)$/i, n: "Geraspte kaas 30+", base: "g", per: { kg: 1000 }, packs: [[175, "Geraspte kaas 175 g"]] },
-  { k: "ei", re: /^(ei|eieren|middelgrote eieren|grote eieren|ei \(alleen (het )?eiwit\)|eiwit van een ei)$/i, n: "Eieren", base: "st", per: {}, life: 21, packs: [[10, "Eieren 10 stuks"], [6, "Eieren 6 stuks"]] },
-  { k: "wrap", re: /wraps?|tortilla'?s?$/i, n: "Volkoren wraps", base: "st", per: {}, packs: [[8, "Volkoren wraps 8 stuks"]] },
-  { k: "melk", re: /^(halfvolle |volle )?melk$/i, n: "Halfvolle melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Halfvolle melk 1 L"]] },
+  { k: "kaas", q: "geraspte kaas 30+", re: /geraspte (kaas|belegen kaas|oude kaas)|^(geraspte )?(mozzarella|parmezaanse kaas|parmigiano reggiano)$/i, n: "Geraspte kaas 30+", base: "g", per: { kg: 1000 }, packs: [[175, "Geraspte kaas 175 g"]] },
+  { k: "ei", q: "eieren", re: /^(ei|eieren|middelgrote eieren|grote eieren|ei \(alleen (het )?eiwit\)|eiwit van een ei)$/i, n: "Eieren", base: "st", per: {}, life: 21, packs: [[10, "Eieren 10 stuks"], [6, "Eieren 6 stuks"]] },
+  { k: "wrap", q: "volkoren wraps", re: /wraps?|tortilla'?s?$/i, n: "Volkoren wraps", base: "st", per: {}, packs: [[8, "Volkoren wraps 8 stuks"]] },
+  { k: "melk", q: "halfvolle melk", re: /^(halfvolle |volle )?melk$/i, n: "Halfvolle melk", base: "ml", per: { l: 1000, el: 15 }, packs: [[1000, "Halfvolle melk 1 L"]] },
 ];
 const PROD_CANON = { ei: "ei", wrap: "wrap", kwark: "kwark", hut: "hut", tomaat: "cherry", komk: "komk", banaan: "banaan", appel: "appel", haver: "haver", fruit: "rfruit", noten: "noten", kip: ["gkip", 10] };
 const pcan = (pk) => { const v = PROD_CANON[pk]; return v ? (Array.isArray(v) ? { k: v[0], f: v[1] } : { k: v, f: 1 }) : null; };
@@ -1059,8 +1059,8 @@ function weekGroups(key, skipSlot, person) {
 }
 function sharedWith(opt, groups) { const out = []; const m = opt.bd ? ingGroups(opt.bd, 1) : new Map(Object.keys(opt.ing || {}).map((pk) => { const c = pcan(pk); return c ? [c.k, 1] : null; }).filter(Boolean));
   m.forEach((v, k) => { if (k[0] !== "~" && groups.has(k)) { const g = gByK(k); if (g && !g.pantry) out.push(g.n.split(" ")[0].replace(/^Magere$/, "Kwark").replace(/^Verse$/, "Spinazie")); } }); return [...new Set(out)]; }
-function packAdvice(x, packs) {
-  const g = x.g, out = []; const tot = packs.reduce((a, p) => a + ((g.packs.find((s) => s[1] === p.label) || [0])[0]) * p.n, 0);
+function packAdvice(x, packs, totOverride) {
+  const g = x.g, out = []; const tot = totOverride != null ? totOverride : packs.reduce((a, p) => a + ((g.packs.find((s) => s[1] === p.label) || [0])[0]) * p.n, 0);
   if (x.from.size >= 3) out.push({ kind: "good", t: `♻️ ${packs.reduce((a, p) => a + p.n, 0) === 1 ? "1 verpakking" : "Deze verpakkingen"} voor ${x.from.size} maaltijden` });
   const idx = [...(x.days || [])].map((d) => WEEK.indexOf(d)).filter((i) => i >= 0); const last = idx.length ? Math.max(...idx) : 6;
   const late = idx.filter((i) => i + 1 > g.life).length;
@@ -1076,6 +1076,39 @@ function packAdvice(x, packs) {
   }
   return out;
 }
+/* ================= AH-prijzen vergelijken =================
+   For every merged ingredient the summary asks AH for the real products, reads each pack size and picks the cheapest way
+   to buy what the week needs (one big pack is often cheaper per kilo than two small ones). */
+function parseSize(str, g) {
+  const s = String(str || "").toLowerCase().replace(/,/g, ".").replace(/ca\.?\s*/g, ""); let amt = null, unit = null, m;
+  if ((m = s.match(/(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|gram|ml|cl|l|liter|stuks?|st)\b/))) { amt = +m[1] * +m[2]; unit = m[3]; }
+  else if ((m = s.match(/(\d+(?:\.\d+)?)\s*(kg|g|gram|ml|cl|l|liter)\b/))) { amt = +m[1]; unit = m[2]; }
+  else if ((m = s.match(/(\d+)\s*(stuks?|st|eieren|plakken|sneetjes|tros|bollen)\b/))) { amt = +m[1]; unit = "st"; }
+  else if (/per stuk|^stuk$|^1 stuk/.test(s)) { amt = 1; unit = "st"; }
+  if (amt == null) return null;
+  const toG = { kg: 1000, g: 1, gram: 1, ml: 1, cl: 10, l: 1000, liter: 1000 };
+  if (g.base === "g" || g.base === "ml") { if (toG[unit]) return amt * toG[unit]; if (/^st/.test(unit) && g.per.st) return amt * g.per.st; return null; }
+  if (g.base === "st") { if (/^st/.test(unit)) return amt; if (toG[unit] && g.per.g) return amt * toG[unit] * g.per.g; return null; }
+  if (g.base === "teen") { if (/^st|bollen/.test(unit)) return amt * 10; return null; }
+  if (g.base === "blik") return /^st/.test(unit) ? amt : 1;
+  return null;
+}
+function bestBuy(g, need, products) {
+  const c = products.map((p) => ({ p, a: parseSize(p.size || p.title, g) })).filter((x) => x.a && x.a > 0 && x.p.now > 0).slice(0, 10);
+  if (!c.length) return null; let best = null;
+  const life = g.pantry ? 999 : g.life || 30;
+  for (let i = 0; i < c.length; i++) for (let j = i; j < c.length; j++) {
+    const A = c[i], B = c[j];
+    for (let na = 0; na <= 8; na++) for (let nb = 0; nb <= (i === j ? 0 : 8); nb++) { if (!na && !nb) continue;
+      const tot = A.a * na + B.a * nb; if (tot < need * 0.95) continue; const cost = A.p.now * na + B.p.now * nb;
+      if (life <= 5 && tot > need * 3 && tot - need > Math.min(A.a, B.a)) continue; // don't buy a mountain of something that spoils in days
+      const score = cost + (tot - need) / Math.max(need, 1) * 0.01;
+      if (!best || score < best.score) best = { score, cost, tot, items: [[A.p, na], [B.p, nb]].filter((x) => x[1] > 0) };
+      if (tot >= need * 0.95) break; } }
+  return best;
+}
+const priceCache = new Map();
+async function ahProducts(q) { if (!priceCache.has(q)) priceCache.set(q, ahCall({ action: "products", q, size: 24, sort: "price" }).then((d) => d.products || []).catch(() => { priceCache.delete(q); return null; })); return priceCache.get(q); }
 // pick the packs with least waste, then fewest packs (pantry goods: rather one big pack, it keeps)
 const packMemo = new Map();
 function packFor(g, need) { const mk = g.k + "|" + Math.round(need * 10); const hit = packMemo.get(mk); if (hit) return hit; const res = packFor0(g, need); if (packMemo.size > 5000) packMemo.clear(); packMemo.set(mk, res); return res; }
@@ -1138,13 +1171,14 @@ async function shopReview(key, off, onDone) {
       if (cg && cg.g) { const x = groups.get(cg.g.k) || { g: cg.g, amt: 0, from: new Map(), days: new Set() }; x.amt += cg.amt; const sk = it.src || it.name; x.from.set(sk, (x.from.get(sk) || 0) + cg.amt); (it.days || (it.day ? [it.day] : WEEK)).forEach((d) => x.days.add(d)); groups.set(cg.g.k, x); return; }
       const k = it.name.toLowerCase() + "|" + it.unit; const x = loose.get(k) || { t: it.name, unit: it.unit, q: 0, raw: it.raw || it.name, n: 0, from: [] }; x.q += Number(it.q) || 0; x.n++; if (it.src) x.from.push([it.src, Number(it.q) || 0]); loose.set(k, x); }));
     const out = [];
-    groups.forEach((x) => { const packs = packFor(x.g, x.amt); const adv = packAdvice(x, packs); packs.forEach((pk, j) => out.push({ on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig` : "", advice: j === 0 ? adv : null, forWhat: j === 0 ? forText([...x.from].map(([sk, a]) => [sk, x.from.size > 1 ? fmtNeed(x.g, a) : ""])) : "", prod: null })); });
+    groups.forEach((x) => { const packs = packFor(x.g, x.amt); const adv = packAdvice(x, packs); packs.forEach((pk, j) => out.push({ gk: x.g.k, grp: j === 0 ? x : null, on: true, t: pk.n > 1 ? `${pk.label} × ${pk.n}` : pk.label, q: x.g.n, merged: j === 0 ? `${fmtNeed(x.g, x.amt)} nodig` : "", advice: j === 0 ? adv : null, forWhat: j === 0 ? forText([...x.from].map(([sk, a]) => [sk, x.from.size > 1 ? fmtNeed(x.g, a) : ""])) : "", prod: null })); });
     loose.forEach((x) => out.push(x.prod ? { on: true, t: x.t + (x.n > 1 ? ` × ${x.n}` : ""), q: x.q, prod: x.prod, forWhat0: forText(x.from) } : { on: true, t: x.bakker ? x.t : x.q ? `${x.t} (${fmtQ(x.q)} ${x.unit})`.replace(/\s+\)/, ")") : x.t, q: x.bakker ? x.q : x.raw, merged: x.bakker ? "niet via AH" : "", forWhat: x.bakker ? "" : forText(x.from.map(([sk, q]) => [sk, x.from.length > 1 && q ? `${fmtQ(q)} ${x.unit}`.trim() : ""])), prod: null, bakker: !!x.bakker }));
     return out.sort((a, b) => (b.merged ? 1 : 0) - (a.merged ? 1 : 0) || a.t.localeCompare(b.t, "nl")); };
   const summary = () => { if (!lines) lines = buildLines(); const n = lines.filter((l) => l.on).length;
     $("#sheetBody").innerHTML = `<div class="rdots">${cards.map(() => '<i class="on"></i>').join("")}<i class="on"></i></div>
       <h2>Samengevoegd</h2><p class="small mute">Zelfde soort product uit verschillende recepten is samengevoegd tot hele verpakkingen. Tik op een regel om een ander product te kiezen.</p>
-      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}` : l.t)}</b>${l.merged || l.forWhat ? `<small>${esc([l.merged, l.forWhat].filter(Boolean).join(" · "))}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}${l.prod && l.forWhat0 ? `<small>${esc(l.forWhat0)}</small>` : ""}${l.advice ? l.advice.map((a) => `<em class="sadv ${a.kind}">${esc(a.t)}</em>`).join("") : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
+      <div class="pricebar" id="priceBar">${priceState.busy ? `<span class="spin"></span> AH-prijzen vergelijken… ${priceState.done}/${priceState.total}` : priceState.total ? `<b>Geschat ${euro(lines.filter((l) => l.on && l.prod && l.prod.now != null).reduce((a, l) => a + l.prod.now * (l.mult || 1), 0))}</b> voor ${lines.filter((l) => l.on && l.prod).length} producten met AH-prijs${priceState.saved > 0.05 ? ` · ±${euro(priceState.saved)} goedkoper door slimme verpakkingen` : ""}` : ""}</div>
+      <div class="slist" style="padding:8px 0">${lines.map((l, j) => `<div class="srow ${l.on ? "buy" : "have"}"><button class="sname" data-ed="${j}"><b>${esc(l.prod ? `${l.prod.title} ${l.prod.size || ""}`.trim() + (l.mult > 1 ? ` × ${l.mult}` : "") : l.t)}</b>${l.prod && l.prod.now != null ? `<span class="sprice">${euro(l.prod.now * (l.mult || 1))}${l.prod.perUnit ? ` · ${euro(l.prod.perUnit)}/${l.prod.perUnitLabel || "kg"}` : ""}${l.prod.bonus ? " · bonus" : ""}</span>` : ""}${l.merged || l.forWhat ? `<small>${esc([l.merged, l.forWhat].filter(Boolean).join(" · "))}</small>` : l.prod && l.prod.now != null ? `<small>${euro(l.prod.now)}</small>` : ""}${l.prod && l.forWhat0 && !l.forWhat ? `<small>${esc(l.forWhat0)}</small>` : ""}${l.advice ? l.advice.map((a) => `<em class="sadv ${a.kind}">${esc(a.t)}</em>`).join("") : ""}</button><button class="stog" data-on="${j}">${l.on ? "Kopen" : "Niet"}</button></div><div class="spick" id="lp${j}"></div>`).join("")}</div>
       <div class="grid2 wsbar"><button class="btn ghost" id="sPrev">Vorige</button><button class="btn" id="sDone">Zet ${n} op de lijst</button></div>`;
     const el = $("#sheetBody");
     el.querySelector(".slist").onclick = async (e) => { const t = e.target.closest("[data-on]"); if (t) { lines[+t.dataset.on].on = !lines[+t.dataset.on].on; summary(); return; }
@@ -1157,10 +1191,30 @@ async function shopReview(key, off, onDone) {
         box.onclick = (ev) => { const pb = ev.target.closest("[data-p]"); if (!pb) return; const n = (l.t.match(/× (\d+)$/) || [])[1]; l.prod = d.products[+pb.dataset.p]; l.mult = n ? +n : 1; l.on = true; l.forWhat0 = l.forWhat0 || l.forWhat; summary(); };
       } catch (er) { box.innerHTML = '<p class="small err">AH reageert even niet.</p>'; } };
       run(q0); };
-    $("#sPrev").onclick = () => { lines = null; i = cards.length - 1; render(); };
-    $("#sDone").onclick = finish; };
+    $("#sPrev").onclick = () => { lines = null; priceState = { busy: false, done: 0, total: 0, saved: 0 }; i = cards.length - 1; render(); };
+    $("#sDone").onclick = finish; if (!priceState.total && !priceState.busy) priceLines(); };
+  let priceState = { busy: false, done: 0, total: 0, saved: 0 };
+  const priceLines = async () => {
+    const gen = g; const jobs = [];
+    const seen = new Set(); lines.forEach((l) => { if (l.bakker || l.prod || !l.on) return; if (l.gk) { if (!seen.has(l.gk) && l.grp) { seen.add(l.gk); jobs.push({ gk: l.gk, x: l.grp }); } } else jobs.push({ line: l }); });
+    if (!jobs.length) return; priceState = { busy: true, done: 0, total: jobs.length, saved: 0 }; summary();
+    const work = async (job) => {
+      try {
+        if (job.gk) { const x = job.x, gg = x.g; const prods = await ahProducts(gg.q || gg.n); if (!prods || !sheetLive(gen)) return; const bb = bestBuy(gg, x.amt, prods); if (!bb) return;
+          if (lines.some((l) => l.gk === job.gk && l.prod)) return; // the user picked something meanwhile
+          const first = lines.find((l) => l.gk === job.gk && l.grp); const at = lines.indexOf(first);
+          // what the simple "fixed pack" plan would have cost, to show the saving
+          const naive = bestBuy(gg, x.amt, prods.slice().sort((a, b2) => (parseSize(a.size, gg) || 0) - (parseSize(b2.size, gg) || 0)).slice(0, 1)); if (naive && naive.cost > bb.cost) priceState.saved += naive.cost - bb.cost;
+          const nl = bb.items.map(([p, n], j2) => ({ gk: job.gk, grp: j2 === 0 ? x : null, on: true, t: `${p.title} ${p.size || ""}`.trim(), q: gg.n, prod: p, mult: n, auto: true, merged: j2 === 0 ? `${fmtNeed(gg, x.amt)} nodig · je koopt ${fmtNeed(gg, bb.tot)}` : "", advice: j2 === 0 ? packAdvice(x, bb.items.map(([, n]) => ({ label: "", n })), bb.tot) : null, forWhat: j2 === 0 ? first.forWhat : "", forWhat0: j2 === 0 ? first.forWhat : "" }));
+          lines = lines.filter((l) => l.gk !== job.gk); lines.splice(Math.max(0, at), 0, ...nl);
+        } else { const l = job.line; const q = String(l.q || l.t).replace(/\(.*?\)/g, "").replace(/×.*$/, "").trim(); if (!q || q.length < 3) return; const prods = await ahProducts(q); if (!prods || !prods.length || !sheetLive(gen) || l.prod) return;
+          l.prod = prods[0]; l.mult = 1; l.auto = true; l.forWhat0 = l.forWhat0 || l.forWhat; }
+      } finally { priceState.done++; if (sheetLive(gen) && $("#priceBar")) summary(); }
+    };
+    const queue = jobs.slice(); await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await work(queue.shift()); }));
+    priceState.busy = false; if (sheetLive(gen) && $("#priceBar")) summary(); };
   const finish = () => { const t = Date.now();
-    const items = lines.filter((l) => l.on).map((l) => l.prod ? { id: newId(), t: `${l.prod.title} ${l.prod.size || ""}`.trim() + (l.mult > 1 ? ` × ${l.mult}` : ""), q: l.q, productId: l.prod.id, price: l.prod.now, bonus: l.prod.bonus, done: false, at: t + 1, for: l.forWhat0 || l.forWhat || undefined } : { id: newId(), t: l.t, q: l.q, done: false, at: t + 1, bakker: !!l.bakker || undefined, for: l.forWhat || undefined });
+    const items = lines.filter((l) => l.on).map((l) => l.prod ? { id: newId(), t: `${l.prod.title} ${l.prod.size || ""}`.trim() + (l.mult > 1 ? ` × ${l.mult}` : ""), q: l.q, productId: l.prod.id, price: l.prod.now != null ? Math.round(l.prod.now * (l.mult || 1) * 100) / 100 : l.prod.now, qty: l.mult > 1 ? l.mult : undefined, bonus: l.prod.bonus, done: false, at: t + 1, for: l.forWhat0 || l.forWhat || undefined } : { id: newId(), t: l.t, q: l.q, done: false, at: t + 1, bakker: !!l.bakker || undefined, for: l.forWhat || undefined });
     S.shopClear = t; save("shared/shopmeta", { clearedAt: t }); mutateMenu((m) => { m.shopping = items; }); closeSheet(); toast(`Lijst klaar: ${items.length} items`); if (onDone) setTimeout(() => onDone(items.length), 450); else { S.tab = "menu"; draw(); } };
   render();
 }
@@ -1456,7 +1510,7 @@ function viewMenu() {
 async function toAH(action, btn) {
     const open = shopList().filter((x) => !x.done && !x.bakker && !/^🥖/.test(x.t)); if (!open.length) { toast("Geen open boodschappen"); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = "Bezig…";
-    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, replace: action === "tolist", items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: 1 })) } });
+    try { const { data, error } = await sb.functions.invoke("ah-account", { body: { action, replace: action === "tolist", items: open.map((x) => ({ productId: x.productId || null, name: (x.q || x.t).replace(/\(.*?\)/g, "").trim(), qty: x.qty || 1 })) } });
       if (error) { let c = {}; try { c = await error.context.json(); } catch (e) {} throw new Error(c.error || "fail"); }
       const msg = action === "tocart" ? `${data.added} producten liggen in je AH-mandje${data.skipped ? ` (${data.skipped} zonder gekozen product niet meegestuurd)` : ""}.` : `Je AH-lijstje is vervangen: er staan nu ${data.added ?? open.length} items op.${data.notRemoved ? ` Let op: ${data.notRemoved} oude items kon AH niet weghalen.` : ""}`;
       toast("✓ " + msg); if (window.__ahDone) window.__ahDone(msg); const dn = $("#ahDone"); if (dn) { dn.innerHTML = `<div class="card flat small" style="margin-top:10px">✓ ${esc(msg)} Open de AH-app om te controleren.<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="doneClear">Buikbende-lijst leegmaken</button></div></div>`; const dc = $("#doneClear"); if (dc) dc.onclick = clearShopping; }
