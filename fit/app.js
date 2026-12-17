@@ -375,7 +375,7 @@ const atOffice = (x, k) => !homeDays(x).includes(k);
 let BDI = {}; const bdCache = {};
 // The e-book recipes are copyrighted, so the public site only carries an encrypted file; the key sits in the household's private data.
 async function loadBd(kd) {
-  try { const buf = new Uint8Array(await (await fetch(`bd.enc?v=${kd.v || 1}`, { cache: "force-cache" })).arrayBuffer());
+  try { const buf = new Uint8Array(await (await fetch(`bd.enc?v=${kd.v || 1}`, { cache: "no-cache" })).arrayBuffer());
     const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(kd.k), (c) => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]);
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
     S.bd = JSON.parse(new TextDecoder().decode(plain)); bdIndex(); if (S.ready) soon();
