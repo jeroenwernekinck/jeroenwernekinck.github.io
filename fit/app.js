@@ -926,9 +926,9 @@ async function proposeWeek(key, force, quiet) {
     const used = new Set(); [-1, 0, 1, 2].forEach((o) => Object.values(daysOf(weekKey(o))).forEach((x) => x && x.recipeId && used.add(x.recipeId)));
     const curDays = daysOf(key);
     const days = {};
-    for (const k of WEEK) { if (!force && curDays[k] && curDays[k].dinnerOff) continue; const [r] = await suggestFor(k, 1, [...used]); if (r) { days[k] = dayFrom(r); used.add(r.id); } }
+    for (const k of WEEK) { if (curDays[k] && curDays[k].picked) continue; if (!force && curDays[k] && curDays[k].dinnerOff) continue; const [r] = await suggestFor(k, 1, [...used]); if (r) { days[k] = dayFrom(r); used.add(r.id); } }
     if (!Object.keys(days).length) { if (!quiet) toast("Allerhande reageert even niet. Probeer het zo opnieuw."); return; }
-    setWeekDays(key, (w) => { if (force || !WEEK.some((k) => w.days[k] && w.days[k].meal)) { WEEK.forEach((k) => { if (days[k]) w.days[k] = Object.assign({}, w.days[k] || {}, days[k]); }); w.auto = true; } });
+    setWeekDays(key, (w) => { if (force || !WEEK.some((k) => w.days[k] && w.days[k].meal)) { WEEK.forEach((k) => { if (days[k] && !(w.days[k] || {}).picked) w.days[k] = Object.assign({}, w.days[k] || {}, days[k]); }); w.auto = true; } });
     if (!quiet) toast("Voorstel klaar");
   } finally { proposing[key] = false; menuChanged(); }
 }
@@ -1322,6 +1322,8 @@ async function varietyIdeas(k, n, exclude, block) {
 function pickMealsStep(slot, key, label, dots, next, back) {
   const daysN = 7; let oi = 0; let cnt = slot === "lunch" ? 3 : 4;
   const filled = { jeroen: [], partner: [] }; const hist = []; let who = anyBd() ? S.slot : "samen";
+  // what was chosen earlier (also when you come back with "Terug") stays chosen
+  { const dd = daysOf(key); SLOTS.forEach((p) => { for (const k of WEEK) { const m = (dd[k] && dd[k].meals) || {}; const id = (m[slot + "@" + p] && m[slot + "@" + p].id) || (m[slot] && m[slot].id); if (!id || !mealById(id)) break; filled[p].push(id); } }); }
   const wg0 = weekGroups(key, slot);
   const reuse = (o) => { const g = new Set(wg0); SLOTS.forEach((p) => filled[p].forEach((id) => { const m = mealById(id); if (m && m.bd) ingGroups(m.bd, 1).forEach((v, k) => g.add(k)); })); return sharedWith(o, g); };
   const sortOpts = (a) => { const sc = new Map(a.map((o, i) => [o.id, Math.min(3, reuse(o).length) * 1.2 + (o.fat === "mager" ? (slot === "ontbijt" ? 3 : 0.8) : 0) - i * 0.05])); return a.slice().sort((x, y) => sc.get(y.id) - sc.get(x.id)); };
@@ -1339,13 +1341,15 @@ function pickMealsStep(slot, key, label, dots, next, back) {
       <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Nee">✕</button><button class="tb yes" id="tYes" aria-label="Ja">✓</button></div>${ppl().some(bdOn) ? `<button class="link small smartfill" id="pSmart">♻️ Slim vullen: zo min mogelijk boodschappen</button>` : ""}`
       : L > 0 ? `<div class="card flat small">Alle ideeën gezien. <button class="link small" id="tAgain">Opnieuw bekijken</button></div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`
       : `<div class="card flat" style="text-align:center"><div style="font-size:34px">✅</div><b>${allFull() ? "Week gevuld" : esc(ppl().map(nameOf).join(" en ")) + " zit vol"}</b>${allFull() ? "" : `<p class="small mute">Tik hierboven op ${esc(SLOTS.filter((p) => filled[p].length < daysN).map(nameOf).join(" of "))} om verder te kiezen.</p>`}</div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`}
+      ${ppl().some((p) => filled[p].length) ? `<button class="link small" id="tReset" style="display:block;margin:10px auto 0">Opnieuw kiezen voor ${esc(ppl().filter((p) => filled[p].length).map(nameOf).join(" en "))}</button>` : ""}
       <div class="grid2 wsbar"><button class="btn ghost" id="pBack">Terug</button><button class="btn" id="pNext">${!allFull() && (filled.jeroen.length || filled.partner.length) ? "Rest: houd voorstel" : "Volgende"}</button></div>`;
     el.querySelector(".forsel").onclick = (e) => { const b = e.target.closest("[data-who]"); if (b && b.dataset.who !== who) { who = b.dataset.who; opts = sortOpts(mealOptions(slot, who === "samen" ? null : who)); oi = 0; paint(); } };
     const n = () => Math.min(cnt, left());
     const cm = $("#cMin"); if (cm) { cm.onclick = () => { cnt = Math.max(1, n() - 1); $("#cN").textContent = n(); }; $("#cPlus").onclick = () => { cnt = Math.min(left(), n() + 1); $("#cN").textContent = n(); }; }
     const go = (yes) => { const c = $("#tcard"); if (c) { c.style.transition = "transform .25s, opacity .25s"; c.style.transform = `translateX(${yes ? 120 : -120}%) rotate(${yes ? 12 : -12}deg)`; c.style.opacity = 0; }
       const m = n(); const ps = ppl(); setTimeout(() => { hist.push({ oi, ps, n: yes ? m : 0 }); if (yes) ps.forEach((p) => { for (let j = 0; j < m; j++) filled[p].push(o.id); }); oi++; paint(); }, 220); };
-    const un = $("#tUndo"); if (un) un.onclick = () => { const h = hist.pop(); if (!h) return; h.ps.forEach((p) => filled[p].splice(filled[p].length - h.n, h.n)); oi = h.oi; paint(); toast(h.n ? "Keuze teruggezet" : "Idee terug"); };
+    const rs = $("#tReset"); if (rs) rs.onclick = () => { ppl().forEach((p) => { if (filled[p].length) { hist.push({ oi, ps: [p], n: 0, restore: filled[p].slice() }); filled[p] = []; } }); oi = 0; paint(); };
+    const un = $("#tUndo"); if (un) un.onclick = () => { const h = hist.pop(); if (!h) return; if (h.restore) { filled[h.ps[0]] = h.restore; oi = h.oi; paint(); toast("Keuzes terug"); return; } h.ps.forEach((p) => filled[p].splice(filled[p].length - h.n, h.n)); oi = h.oi; paint(); toast(h.n ? "Keuze teruggezet" : "Idee terug"); };
     const tn = $("#tNo"); if (tn) { tn.onclick = () => go(false); $("#tYes").onclick = () => go(true);
       const c = $("#tcard"); let x0 = null, dx = 0; c.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; c.style.transition = "none"; }, { passive: true });
       c.addEventListener("touchmove", (e) => { if (x0 == null) return; dx = e.touches[0].clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; c.classList.toggle("lyes", dx > 40); c.classList.toggle("lno", dx < -40); }, { passive: true });
@@ -1368,7 +1372,7 @@ function pickMealsStep(slot, key, label, dots, next, back) {
   };
   openSheet(`<div class="skeleton" style="height:300px"></div>`, () => paint());
 }
-function planWeekFlow(step = 1, key0) {
+function planWeekFlow(step = 1, key0, at) {
   const key = key0 || ritualKey(); const off = Math.round(dBetween(weekKey(0), key) / 7); const label = off === 1 ? "volgende week" : off === 0 ? "deze week" : weekLabel(off).split(" · ")[1]; const days = daysOf(key);
   if (step === 1) step = 2;
   const dots = `<div class="rdots">${[2, 3, 4, 5].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
@@ -1383,7 +1387,9 @@ function planWeekFlow(step = 1, key0) {
       bind(el, () => planWeekFlow(2, key)); }); return; }
   if (step === 2) {
     // Tinder-style: per day one recipe card. Right/✓ = choose, left/✕ = next idea. Earlier choices steer variety.
-    let di = 0; const queue = {}; const seen = new Set(); let busy = false; const hist = [];
+    // A day you already chose stays chosen (also when you go back), until you tap "Toch iets anders".
+    const isSet = (x) => x && (x.dinnerOff || (x.picked && x.meal));
+    let di = at === "end" ? 6 : Math.max(0, WEEK.findIndex((k) => !isSet(daysOf(key)[k]))); if (di < 0) di = 0; const redo = new Set(); const queue = {}; const seen = new Set(); let busy = false; const hist = [];
     const snap = (k) => { const d = daysOf(key)[k]; return d ? JSON.parse(JSON.stringify(d)) : null; };
     const undo = () => { const h = hist.pop(); if (!h) return; if (h.changed) setWeekDays(key, (w) => { if (h.prev) w.days[h.k] = h.prev; else delete w.days[h.k]; });
       if (h.r) { queue[h.k] = queue[h.k] || []; queue[h.k].unshift(h.r); queue[h.k].started = true; } di = h.di; paint(); toast(h.changed ? "Keuze teruggedraaid" : "Vorige idee is terug"); };
@@ -1400,13 +1406,24 @@ function planWeekFlow(step = 1, key0) {
     const card = (r, k) => `<div class="tcard" id="tcard">${r.image ? `<img src="${esc(r.image)}" alt="">` : `<div class="tph">🍽</div>`}<div class="tcb"><span class="tcat">${r.bd || BDI[r.id] ? `📗 Broodje Dunner · ${fatLabel(r.fat || (BDI[r.id] || {}).fat)}${(() => { const sh = sharedWith({ bd: BDI[r.id] }, weekGroups(key)); return sh.length ? " · ♻️ deelt " + sh.slice(0, 2).join(", ").toLowerCase() : ""; })()} · ` : ""}${esc(catLabel(catOf(r.title)))}${r.current ? " · huidig voorstel" : ""}</span><h3>${esc(r.title)}</h3><span class="tiny">${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></div><div class="tstamp yes">KIES</div><div class="tstamp no">VOLGENDE</div></div>`;
     const strip = () => `<div class="tstrip">${WEEK.map((k, j) => { const x = daysOf(key)[k] || {}; return `<button class="tsd${j === di ? " on" : ""}${x.dinnerOff ? " off" : x.meal ? " has" : ""}" data-go="${j}"><span>${k}</span><i>${x.dinnerOff ? "🚪" : x.meal ? catIcon(catOf(x.meal)) : "·"}</i></button>`; }).join("")}</div>`;
     const paint = async () => { const k = WEEK[di]; const el = $("#sheetBody"); if (!el) return;
-      el.innerHTML = `${dots}<h2>Avondeten ${label}</h2>${strip()}<p class="small" style="margin:10px 0 8px"><b style="text-transform:capitalize">${DAYNAME[k]}</b> · swipe naar rechts om te kiezen, naar links voor een ander idee.</p><div class="tdeck" id="tdeck"><div class="skeleton" style="height:340px;border-radius:22px"></div></div>
+      const x0 = daysOf(key)[k] || {}; const locked = isSet(x0) && !redo.has(k);
+      const ov = `<div class="weekov">${WEEK.map((d, j) => { const x = daysOf(key)[d] || {}; return `<button data-go="${j}" class="${j === di ? "on" : ""}${isSet(x) ? " set" : ""}"><b>${d}</b><span>${x.dinnerOff ? "niet thuis" : isSet(x) ? esc(x.meal) : x.meal ? "<i>voorstel</i>" : "<i>nog kiezen</i>"}</span></button>`; }).join("")}</div>`;
+      if (locked) { el.innerHTML = `${dots}<h2>Avondeten ${label}</h2>${ov}
+        <div class="tcard lockcard">${x0.dinnerOff ? `<div class="tph">🚪</div>` : x0.image ? `<img src="${esc(x0.image)}" alt="">` : `<div class="tph">🍽</div>`}<div class="tcb"><span class="tcat">✓ Vastgelegd voor ${DAYNAME[k]}</span><h3>${x0.dinnerOff ? "Niet thuis" : esc(x0.meal)}</h3>${!x0.dinnerOff && x0.kcal ? `<span class="tiny">${fmt0(x0.kcal)} kcal · ${fmt0(x0.protein)} g eiwit p.p.</span>` : ""}</div></div>
+        <button class="link small" id="tBack" style="display:block;margin:12px auto 0">${di ? "← Vorige dag" : "Later verder"}</button>
+        <div class="grid2 wsbar"><button class="btn ghost" id="tRedo">${x0.dinnerOff ? "Toch thuis eten" : "Toch iets anders"}</button><button class="btn" id="tKeep">${di < 6 ? "Houden →" : "Houden, naar ontbijt"}</button></div>`;
+        el.querySelector(".weekov").onclick = (e) => { const b = e.target.closest("[data-go]"); if (b) { di = +b.dataset.go; paint(); } };
+        $("#tBack").onclick = () => { if (di) { di--; paint(); } else closeSheet(); };
+        $("#tKeep").onclick = () => advance();
+        $("#tRedo").onclick = () => { redo.add(k); if (x0.dinnerOff) { hist.push({ k, di, prev: snap(k), changed: true }); setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, { dinnerOff: false }); }); } paint(); };
+        return; }
+      el.innerHTML = `${dots}<h2>Avondeten ${label}</h2>${ov}<p class="small" style="margin:8px 0 8px"><b style="text-transform:capitalize">${DAYNAME[k]}</b> · swipe naar rechts om te kiezen, naar links voor een ander idee.</p><div class="tdeck" id="tdeck"><div class="skeleton" style="height:300px;border-radius:22px"></div></div>
         <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Ander idee">✕</button><button class="tb off" id="tOff">Niet thuis</button><button class="tb yes" id="tYes" aria-label="Kiezen">✓</button></div>
         <div class="grid2 wsbar"><button class="btn ghost" id="tBack">${di ? "Vorige dag" : "Later"}</button><button class="btn" id="tSkip">${di < 6 ? "Volgende dag" : "Naar lunch"}</button></div>`;
-      el.querySelector(".tstrip").onclick = (e) => { const b = e.target.closest("[data-go]"); if (b) { di = +b.dataset.go; paint(); } };
+      el.querySelector(".weekov").onclick = (e) => { const b = e.target.closest("[data-go]"); if (b) { di = +b.dataset.go; paint(); } };
       $("#tBack").onclick = () => { if (di) { di--; paint(); } else closeSheet(); };
       $("#tSkip").onclick = () => { if (di < 6) { di++; paint(); } else planWeekFlow(3, key); };
-      $("#tOff").onclick = () => { hist.push({ k, di, prev: snap(k), changed: true }); setMeal(key, k, "diner", { off: true }); advance(); };
+      $("#tOff").onclick = () => { hist.push({ k, di, prev: snap(k), changed: true }); setMeal(key, k, "diner", { off: true }); redo.delete(k); advance(); };
       $("#tUndo").onclick = undo;
       await fill(k); if (WEEK[di] !== k || !$("#tdeck")) return; const q = queue[k];
       if (!q.length) { $("#tdeck").innerHTML = `<div class="card flat small">Geen nieuwe ideeën gevonden. <button class="link small" id="tSearch">Zelf zoeken</button></div>`; $("#tSearch").onclick = () => recipeSearchSheet(k, "", key); return; }
@@ -1417,14 +1434,14 @@ function planWeekFlow(step = 1, key0) {
       if (c) { c.style.transition = "transform .28s ease, opacity .28s"; c.style.transform = `translateX(${yes ? 120 : -120}%) rotate(${yes ? 14 : -14}deg)`; c.style.opacity = "0"; }
       await new Promise((res) => setTimeout(res, 230)); busy = false;
       if (!r) return; q.shift(); hist.push({ k, di, r, prev: snap(k), changed: yes });
-      if (yes) { setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, dayFrom(r), { dinnerOff: false }); }); if (navigator.vibrate) navigator.vibrate(10); WEEK.forEach((d) => { if (d !== k && queue[d]) queue[d].length = 0, (queue[d].started = true); }); advance(); }
+      if (yes) { setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, dayFrom(r), { dinnerOff: false, picked: true }); }); redo.delete(k); if (navigator.vibrate) navigator.vibrate(10); WEEK.forEach((d) => { if (d !== k && queue[d]) queue[d].length = 0, (queue[d].started = true); }); advance(); }
       else paint(); };
     const bindSwipe = (k) => { const c = $("#tcard"); let x0 = null, dx = 0;
       c.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; c.style.transition = "none"; }, { passive: true });
       c.addEventListener("touchmove", (e) => { if (x0 == null) return; dx = e.touches[0].clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; c.classList.toggle("lyes", dx > 40); c.classList.toggle("lno", dx < -40); }, { passive: true });
       c.addEventListener("touchend", () => { if (x0 == null) return; x0 = null; if (dx > 90) decide(k, true); else if (dx < -90) decide(k, false); else { c.style.transition = "transform .2s"; c.style.transform = ""; c.classList.remove("lyes", "lno"); } dx = 0; }, { passive: true }); };
     openSheet(`<div class="skeleton" style="height:300px"></div>`, () => paint()); return; }
-  if (step === 3 || step === 4) { pickMealsStep(step === 3 ? "ontbijt" : "lunch", key, label, dots, () => planWeekFlow(step + 1, key), () => planWeekFlow(step - 1, key)); return; }
+  if (step === 3 || step === 4) { pickMealsStep(step === 3 ? "ontbijt" : "lunch", key, label, dots, () => planWeekFlow(step + 1, key), () => planWeekFlow(step - 1, key, "end")); return; }
   if (step === 5) {
     const row = (k) => { const pm = planMeal(key, k, "lunch"); const per = SLOTS.map((x) => planMeal(key, k, "lunch", x).item).filter(Boolean); const split = !pm.off && per.length === 2 && per[0].id !== per[1].id;
       return `<div class="rrow"><b class="rday">${k}</b><span class="st">${pm.off ? "<b>Niemand thuis</b>" : split ? SLOTS.map((x, j) => `<b class="pp"><span>${esc(nameOf(x).slice(0, 1))}</span>${esc(per[j].t)}</b>`).join("") : `<b>${esc(pm.item ? pm.item.t : "")}</b>`}</span><span class="racts">${SLOTS.map((x) => `<button class="whomini${!pm.off && pm.who.includes(x) ? " on" : ""}" data-d="${k}" data-w="${x}">${esc(nameOf(x).slice(0, 1))}</button>`).join("")}</span></div>`; };
@@ -1574,7 +1591,7 @@ function recipeSearchSheet(k, q, key = weekKey(0), curId) {
   <div class="chips" style="margin-top:8px">${S.bd ? `<button type="button" data-q="📗 Broodje Dunner">📗 Broodje Dunner</button>` : ""}${["kip eiwitrijk", "snel 20 minuten", "ovenschotel kinderen", "pasta mager", "vis airfryer"].map((c) => `<button type="button" data-q="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <div id="rsR" class="stack" style="gap:10px;margin-top:6px"></div>`, (el) => {
     const row = (r, i, attr) => `<button class="rres" ${attr}="${i}">${r.image ? `<img class="thumb" src="${esc(r.image)}" alt="" loading="lazy">` : '<span class="thumb ph"></span>'}<span class="mtxt"><span class="mt">${esc(r.title)}</span><span class="tiny mute">${r.bd ? `📗 ${fatLabel(r.fat)} · ` : ""}${r.nutrition && r.nutrition.kcal ? `${fmt0(r.nutrition.kcal)} kcal · ${fmt0(r.nutrition.protein)} g eiwit p.p.` : "Allerhande"}</span></span>${CHEV}</button>`;
-    const pick = (r) => { const day = dayFrom(r); setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, day, { dinnerOff: false }); }); toast("Recept gekozen"); recipeSheet(k, r.id, key); };
+    const pick = (r) => { const day = dayFrom(r); setWeekDays(key, (w) => { w.days[k] = Object.assign({}, w.days[k] || {}, day, { dinnerOff: false, picked: true }); }); toast("Recept gekozen"); recipeSheet(k, r.id, key); };
     let shown = [];
     const sugg = async () => { const g = sheetGen; const box = $("#rsS", el); box.innerHTML = '<div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div><div class="skeleton" style="height:72px"></div>';
       const used = Object.values(daysOf(key)).map((x) => x && x.recipeId).filter(Boolean); if (curId) used.push(curId);
