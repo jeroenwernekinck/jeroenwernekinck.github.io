@@ -1058,7 +1058,7 @@ function weekGroups(key, skipSlot, person) {
   return s;
 }
 function sharedWith(opt, groups) { const out = []; const m = opt.bd ? ingGroups(opt.bd, 1) : new Map(Object.keys(opt.ing || {}).map((pk) => { const c = pcan(pk); return c ? [c.k, 1] : null; }).filter(Boolean));
-  m.forEach((v, k) => { if (k[0] !== "~" && groups.has(k)) { const g = gByK(k); if (g && !g.pantry) out.push(g.n.split(" ")[0].replace(/^Magere$/, "Kwark").replace(/^Verse$/, "Spinazie")); } }); return [...new Set(out)]; }
+  m.forEach((v, k) => { if (k[0] !== "~" && groups.has(k)) { const g = gByK(k); if (g && !g.pantry) out.push(g.n.replace(/^Magere Franse /, "").replace(/^Verse /, "").replace(/ light$/, "")); } }); return [...new Set(out)]; }
 function packAdvice(x, packs, totOverride) {
   const g = x.g, out = []; const tot = totOverride != null ? totOverride : packs.reduce((a, p) => a + ((g.packs.find((s) => s[1] === p.label) || [0])[0]) * p.n, 0);
   if (x.from.size >= 3) out.push({ kind: "good", t: `♻️ ${packs.reduce((a, p) => a + p.n, 0) === 1 ? "1 verpakking" : "Deze verpakkingen"} voor ${x.from.size} maaltijden` });
@@ -1323,7 +1323,7 @@ function pickMealsStep(slot, key, label, dots, next, back) {
   const daysN = 7; let oi = 0; let cnt = slot === "lunch" ? 3 : 4;
   const filled = { jeroen: [], partner: [] }; const hist = []; let who = anyBd() ? S.slot : "samen";
   // what was chosen earlier (also when you come back with "Terug") stays chosen
-  { const dd = daysOf(key); SLOTS.forEach((p) => { for (const k of WEEK) { const m = (dd[k] && dd[k].meals) || {}; const id = (m[slot + "@" + p] && m[slot + "@" + p].id) || (m[slot] && m[slot].id); if (!id || !mealById(id)) break; filled[p].push(id); } }); }
+  { const dd = daysOf(key); SLOTS.forEach((p) => { for (const k of WEEK) { const m = (dd[k] && dd[k].meals) || {}; const st = m[slot] || {}; if (st.off || (st.who && !st.who.includes(p))) { filled[p].push(OFF); continue; } const id = (m[slot + "@" + p] && m[slot + "@" + p].id) || st.id; if (!id || !mealById(id)) break; filled[p].push(id); } }); }
   const wg0 = weekGroups(key, slot);
   const reuse = (o) => { const g = new Set(wg0); SLOTS.forEach((p) => filled[p].forEach((id) => { const m = mealById(id); if (m && m.bd) ingGroups(m.bd, 1).forEach((v, k) => g.add(k)); })); return sharedWith(o, g); };
   const sortOpts = (a) => { const sc = new Map(a.map((o, i) => [o.id, Math.min(3, reuse(o).length) * 1.2 + (o.fat === "mager" ? (slot === "ontbijt" ? 3 : 0.8) : 0) - i * 0.05])); return a.slice().sort((x, y) => sc.get(y.id) - sc.get(x.id)); };
@@ -1331,18 +1331,20 @@ function pickMealsStep(slot, key, label, dots, next, back) {
   const ppl = () => (who === "samen" ? SLOTS.slice() : [who]);
   const left = () => Math.min(...ppl().map((p) => daysN - filled[p].length));
   const allFull = () => SLOTS.every((p) => filled[p].length >= daysN);
-  const sum = (p) => { const f = filled[p]; return f.length ? [...new Set(f)].map((id) => { const m = mealById(id); return `${m.e} ${f.filter((x) => x === id).length}×`; }).join(" ") : "nog niets"; };
+  const OFF = "__off";
+  const sum = (p) => { const f = filled[p]; return f.length ? [...new Set(f)].map((id) => { const m = mealById(id); return `${id === OFF ? "🚪" : m ? m.e : "·"} ${f.filter((x) => x === id).length}×`; }).join(" ") : "nog niets"; };
   const paint = () => { const el = $("#sheetBody"); if (!el) return; const o = opts[oi]; const L = left();
     el.innerHTML = `${dots}<h2>${slot === "ontbijt" ? "Ontbijt" : "Lunch"} ${label}</h2>
       <div class="forsel">${[["samen", "Samen"], ...SLOTS.map((p) => [p, nameOf(p)])].map(([v, t]) => `<button class="${who === v ? "on" : ""}" data-who="${v}">${esc(t)}</button>`).join("")}</div>
       ${SLOTS.map((p) => `<div class="pfill${ppl().includes(p) ? "" : " dim"}"><b>${esc(nameOf(p).slice(0, 1))}</b><div class="fillbar"><i style="width:${(filled[p].length / daysN) * 100}%"></i></div><span class="tiny">${filled[p].length}/7 · ${esc(sum(p))}</span></div>`).join("")}
       ${L > 0 && o ? `<div class="tcard mcard" id="tcard"><div class="tph">${o.e || "🍽"}</div><div class="tcb"><span class="tcat">${o.fat ? `<i class="fat ${o.fat}">${fatLabel(o.fat)}</i> ` : ""}${o.prep === "0 min" ? "geen bereiding" : o.prep}${o.go ? " · mee te nemen" : ""}${/boterham|brood/i.test(o.t) ? " · bakkersbrood" : ""}${o.book ? " · e-book " + o.book : ""}</span><h3>${esc(o.t)}</h3><span class="tiny">${o.p} g eiwit · ${o.k} kcal</span>${o.how ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.how)}</p>` : o.bd && o.bd.ing ? `<p class="small" style="color:#cfe3de;margin-top:8px">${esc(o.bd.ing.filter((i) => i[1] != null).map((i) => i[0]).slice(0, 6).join(" · "))}</p>` : ""}${(() => { const r = reuse(o); return r.length ? `<p class="reuse">♻️ Deelt ${esc(r.slice(0, 3).join(", ").toLowerCase())} met de rest van je week</p>` : ""; })()}</div><div class="tstamp yes">JA</div><div class="tstamp no">NEE</div></div>
       <div class="daysel"><span>Hoeveel dagen${who === "samen" ? " samen" : " voor " + esc(nameOf(who))}?</span><div class="stepper"><button type="button" id="cMin">−</button><b class="num" id="cN">${Math.min(cnt, L)}</b><button type="button" id="cPlus">+</button></div></div>
-      <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Nee">✕</button><button class="tb yes" id="tYes" aria-label="Ja">✓</button></div>${ppl().some(bdOn) ? `<button class="link small smartfill" id="pSmart">♻️ Slim vullen: zo min mogelijk boodschappen</button>` : ""}`
+      <div class="tbtns"><button class="tb undo" id="tUndo" aria-label="Ongedaan maken" ${hist.length ? "" : "disabled"}>↶</button><button class="tb no" id="tNo" aria-label="Nee">✕</button><button class="tb off" id="tAway">Niet thuis</button><button class="tb yes" id="tYes" aria-label="Ja">✓</button></div>${ppl().some(bdOn) ? `<button class="link small smartfill" id="pSmart">♻️ Slim vullen: zo min mogelijk boodschappen</button>` : ""}`
       : L > 0 ? `<div class="card flat small">Alle ideeën gezien. <button class="link small" id="tAgain">Opnieuw bekijken</button></div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`
       : `<div class="card flat" style="text-align:center"><div style="font-size:34px">✅</div><b>${allFull() ? "Week gevuld" : esc(ppl().map(nameOf).join(" en ")) + " zit vol"}</b>${allFull() ? "" : `<p class="small mute">Tik hierboven op ${esc(SLOTS.filter((p) => filled[p].length < daysN).map(nameOf).join(" of "))} om verder te kiezen.</p>`}</div>${hist.length ? `<button class="link small" id="tUndo" style="margin-top:8px">↶ Laatste keuze ongedaan maken</button>` : ""}`}
       ${ppl().some((p) => filled[p].length) ? `<button class="link small" id="tReset" style="display:block;margin:10px auto 0">Opnieuw kiezen voor ${esc(ppl().filter((p) => filled[p].length).map(nameOf).join(" en "))}</button>` : ""}
-      <div class="grid2 wsbar"><button class="btn ghost" id="pBack">Terug</button><button class="btn" id="pNext">${!allFull() && (filled.jeroen.length || filled.partner.length) ? "Rest: houd voorstel" : "Volgende"}</button></div>`;
+      ${!allFull() && (filled.jeroen.length || filled.partner.length) ? `<button class="link small" id="pBack" style="display:block;margin:10px auto 0">← Terug</button>
+      <div class="grid2 wsbar"><button class="btn ghost" id="pRestOff">Rest niet thuis</button><button class="btn" id="pNext">Rest: voorstel</button></div>` : `<div class="grid2 wsbar"><button class="btn ghost" id="pBack">Terug</button><button class="btn" id="pNext">Volgende</button></div>`}`;
     el.querySelector(".forsel").onclick = (e) => { const b = e.target.closest("[data-who]"); if (b && b.dataset.who !== who) { who = b.dataset.who; opts = sortOpts(mealOptions(slot, who === "samen" ? null : who)); oi = 0; paint(); } };
     const n = () => Math.min(cnt, left());
     const cm = $("#cMin"); if (cm) { cm.onclick = () => { cnt = Math.max(1, n() - 1); $("#cN").textContent = n(); }; $("#cPlus").onclick = () => { cnt = Math.min(left(), n() + 1); $("#cN").textContent = n(); }; }
@@ -1350,6 +1352,7 @@ function pickMealsStep(slot, key, label, dots, next, back) {
       const m = n(); const ps = ppl(); setTimeout(() => { hist.push({ oi, ps, n: yes ? m : 0 }); if (yes) ps.forEach((p) => { for (let j = 0; j < m; j++) filled[p].push(o.id); }); oi++; paint(); }, 220); };
     const rs = $("#tReset"); if (rs) rs.onclick = () => { ppl().forEach((p) => { if (filled[p].length) { hist.push({ oi, ps: [p], n: 0, restore: filled[p].slice() }); filled[p] = []; } }); oi = 0; paint(); };
     const un = $("#tUndo"); if (un) un.onclick = () => { const h = hist.pop(); if (!h) return; if (h.restore) { filled[h.ps[0]] = h.restore; oi = h.oi; paint(); toast("Keuzes terug"); return; } h.ps.forEach((p) => filled[p].splice(filled[p].length - h.n, h.n)); oi = h.oi; paint(); toast(h.n ? "Keuze teruggezet" : "Idee terug"); };
+    const ta2 = $("#tAway"); if (ta2) ta2.onclick = () => { const m = n(); const ps = ppl(); hist.push({ oi: oi, ps, n: m }); ps.forEach((p) => { for (let j = 0; j < m; j++) filled[p].push(OFF); }); paint(); toast(`${m} ${m === 1 ? "dag" : "dagen"} niet thuis`); };
     const tn = $("#tNo"); if (tn) { tn.onclick = () => go(false); $("#tYes").onclick = () => go(true);
       const c = $("#tcard"); let x0 = null, dx = 0; c.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; c.style.transition = "none"; }, { passive: true });
       c.addEventListener("touchmove", (e) => { if (x0 == null) return; dx = e.touches[0].clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; c.classList.toggle("lyes", dx > 40); c.classList.toggle("lno", dx < -40); }, { passive: true });
@@ -1360,10 +1363,14 @@ function pickMealsStep(slot, key, label, dots, next, back) {
         if (n) { hist.push({ oi, ps: [p], n }); added += n; } });
       paint(); if (added) toast("Gekozen op gedeelde ingrediënten: minder verpakkingen, minder weggooien"); };
     $("#pBack").onclick = back;
+    const ro = $("#pRestOff"); if (ro) ro.onclick = () => { SLOTS.forEach((p) => { if (!filled[p].length) return; while (filled[p].length < daysN) filled[p].push(OFF); }); $("#pNext").onclick(); };
     $("#pNext").onclick = () => {
       if (filled.jeroen.length || filled.partner.length) { const F = {}; SLOTS.forEach((p) => { F[p] = filled[p].slice(); });
-        setWeekDays(key, (w) => { WEEK.forEach((k, j) => { const ids = {}; SLOTS.forEach((p) => { if (F[p][j]) ids[p] = F[p][j]; }); if (!Object.keys(ids).length) return;
+        setWeekDays(key, (w) => { WEEK.forEach((k, j) => { const ids = {}, away = []; SLOTS.forEach((p) => { if (F[p][j] === OFF) away.push(p); else if (F[p][j]) ids[p] = F[p][j]; }); if (!Object.keys(ids).length && !away.length) return;
           const d = (w.days[k] = w.days[k] || {}); d.meals = d.meals || {};
+          { const st = (d.meals[slot] = d.meals[slot] || {}); const touched = SLOTS.filter((p) => F[p][j]); const who = SLOTS.filter((p) => (touched.includes(p) ? !away.includes(p) : !(st.who && !st.who.includes(p)) && !st.off));
+            if (!who.length) { st.off = true; st.who = SLOTS.slice(); } else { st.off = false; st.who = who; } away.forEach((p) => delete d.meals[slot + "@" + p]); }
+          if (!Object.keys(ids).length) return;
           if (SLOTS.every((p) => ids[p])) { const base = ids[SLOTS[0]]; d.meals[slot] = Object.assign({}, d.meals[slot] || {}, { id: base });
             SLOTS.forEach((p) => { if (ids[p] !== base) d.meals[slot + "@" + p] = { id: ids[p] }; else delete d.meals[slot + "@" + p]; }); }
           else SLOTS.forEach((p) => { if (ids[p]) d.meals[slot + "@" + p] = { id: ids[p] }; }); }); }); }
