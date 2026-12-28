@@ -594,3 +594,16 @@ ol.steps li{margin-bottom:8px}
 .weekov button:last-child:nth-child(odd){grid-column:span 2}
 .tcard.lockcard{height:auto;min-height:0}.tcard.lockcard img{height:170px;object-fit:cover}.tcard.lockcard .tph{height:110px;font-size:44px}
 .tcard.lockcard .tcat{background:#1a8a5a;color:#fff}
+/* v45: keep ✓/✕ visible on small phones */
+.sheet .tdeck{min-height:0}
+.sheet .tcard img,.sheet .tcard .tph{height:clamp(84px,14vh,200px)}
+.sheet .weekov button{padding:2px 4px}
+.sheet .mcard .tph,.sheet .mcard img{height:clamp(70px,11vh,150px);font-size:48px}
+.sheet .daysel{margin:0 0 8px;padding:6px 12px}
+.sheet .mcard p.small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sheet .mcard .reuse{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .mcard h3,.sheet .mcard .tt{font-size:22px}
+.pfills{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:6px 0 8px}.pfills .pfill{margin-top:0}.pfills .pfill .tiny{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .mcard .tcb{padding-top:12px;padding-bottom:14px}
+@media (max-height:740px){.sheet .mcard .tph{height:52px;font-size:34px}.sheet .tcard img,.sheet .tcard .tph{height:76px}}
+@media (max-height:740px){.sheet .tcard.mcard .tph{height:50px;font-size:32px}.sheet .mcard h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
