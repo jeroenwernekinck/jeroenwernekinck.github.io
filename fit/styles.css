@@ -607,3 +607,16 @@ ol.steps li{margin-bottom:8px}
 .sheet .mcard .tcb{padding-top:12px;padding-bottom:14px}
 @media (max-height:740px){.sheet .mcard .tph{height:52px;font-size:34px}.sheet .tcard img,.sheet .tcard .tph{height:76px}}
 @media (max-height:740px){.sheet .tcard.mcard .tph{height:50px;font-size:32px}.sheet .mcard h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* v46: per-day grid in breakfast/lunch step */
+.dgrid{margin:6px 0 8px}
+.dgrow{display:grid;grid-template-columns:16px repeat(7,1fr);gap:4px;align-items:center;margin-top:4px}
+.dgrow>b{font-size:13px}.dgrow.dim{opacity:.5}
+.dgc{display:flex;flex-direction:column;align-items:center;padding:3px 0 2px;border-radius:9px;background:var(--surface-2);border:1.5px dashed transparent;line-height:1.1;min-width:0}
+.dgc small{font-size:10px;color:var(--mute);font-weight:700}.dgc span{font-size:16px;min-height:18px}
+.dgc:not(.set):not(.off){border-color:var(--line,#d6dcda)}.dgc.off{background:#f1ece6}.dgc.set{background:#e4f3ea}
+.dghint{margin-top:4px}
+@media (max-height:740px){.sheet .mcard p.small{display:none}.sheet .daysel{padding:2px 10px}.sheet .daysel .stepper button{width:36px;height:36px}.dghint{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sheet h2{margin-bottom:4px}}
+.snackblk{margin-top:10px}.snackblk>b{display:block;margin-bottom:2px}.snackblk .tiny{margin-top:4px}
+.kidsw{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--surface-2)}
+.kidsw input{width:22px;height:22px;flex:none;accent-color:#1a8a5a}.kidsw small{display:block;color:var(--mute);font-size:12px}
+.ahcur{margin:8px 0 0 18px;max-height:180px;overflow:auto;font-size:13px}.ahcur li.done{text-decoration:line-through;opacity:.6}
